@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+# Personal photos never belong in the repository
+*.aplibrary/
+*.aperturexxi/
+*.pef
+*.PEF
+*.dng
+*.DNG
+/Samples/
