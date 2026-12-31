@@ -142,11 +142,11 @@ final class ImportTests {
         let project = try library.addProject(named: "P")
         _ = Importer(library: library).run(try scan().candidates, into: project)
         let id = try #require(try library.entries().first).version.id
-        try library.save([(id, -1, true, ["mer", "Été", "mer"])])
+        try library.save([(id, -1, true, 4, ["mer", "Été", "mer"])])
         let entry = try #require(try library.entries().first)
-        #expect(entry.version.rating == -1 && entry.version.isFlagged)
+        #expect(entry.version.rating == -1 && entry.version.isFlagged && entry.version.colorLabel == 4)
         #expect(Set(entry.keywords) == ["mer", "Été"])
-        #expect(throws: (any Error).self) { try self.library.save([(id, 9, false, [])]) }
+        #expect(throws: (any Error).self) { try self.library.save([(id, 9, false, nil, [])]) }
         #expect(try library.entries().first?.keywords.count == 2) // nothing half saved
     }
 

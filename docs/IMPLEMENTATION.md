@@ -95,7 +95,7 @@ Points utiles :
 
 - Dates en secondes depuis 2001, en UTC, avec le fuseau à part.
 - Chaque original a une version 0 cachée, sans retouche.
-- Rejet = note -1. Étiquette de couleur : -1 si absente ; correspondance numéro/couleur à établir ⚠.
+- Rejet = note -1. Étiquette de couleur : -1 si absente ; 1 à 7 selon l'ordre du menu d'Aperture (rouge, orange, jaune, vert, bleu, violet, gris) ; 4 = vert vérifié ✔, les autres à vérifier ⚠.
 - Référencés : nom du volume et chemin relatif à ce volume.
 - Aperture limite ses aperçus selon ses préférences (ici la moitié de la définition) et ne les met pas toujours à jour : `fullSizePreviewUpToDate` le dit.
 - Réglages et critères des albums intelligents : archives `NSKeyedArchiver`, lisibles.
@@ -117,13 +117,13 @@ Ma bibliothèque.aplibrary/
   ApertureXXI/catalog.sqlite         uniquement nos changements
 ```
 
-Module `Companion` ✔. Le dossier n'est créé qu'à la première modification : parcourir une bibliothèque n'y écrit rien. Il ne contient pas une copie du catalogue d'Aperture, relu à chaque ouverture, mais seulement les valeurs qui en diffèrent, rangées par identifiant de version Aperture : note, drapeau et mots-clés pour l'instant. Remettre la valeur d'Aperture supprime la nôtre. Journal SQLite classique plutôt que WAL : hors écriture, tout tient dans un seul fichier, que l'on peut copier sans risque.
+Module `Companion` ✔. Le dossier n'est créé qu'à la première modification : parcourir une bibliothèque n'y écrit rien. Il ne contient pas une copie du catalogue d'Aperture, relu à chaque ouverture, mais seulement les valeurs qui en diffèrent, rangées par identifiant de version Aperture : note, drapeau, étiquette et mots-clés pour l'instant. Remettre la valeur d'Aperture supprime la nôtre. Journal SQLite classique plutôt que WAL : hors écriture, tout tient dans un seul fichier, que l'on peut copier sans risque.
 
 La valeur affichée est celle d'ApertureXXI si elle existe, sinon celle d'Aperture. À la réouverture, seules les valeurs Aperture sont relues : les conflits se règlent d'eux-mêmes (APL-12). Une image supprimée est seulement marquée masquée (APL-14).
 
 Cas à traiter : image supprimée dans Aperture alors qu'elle a été retouchée ici. La garder visible, signalée « original absent », sans rien effacer.
 
-Essais à faire **sur une copie** ⚠ : Aperture ouvre-t-il la bibliothèque avec ce dossier ? Que deviennent-ils après réparation, puis reconstruction ?
+Essai fait avec Aperture 3.6 sur une copie ✔ : la bibliothèque s'ouvre et se modifie normalement avec le dossier compagnon, qui ressort identique à l'octet près de cet usage et d'une réparation de la base. Les changements faits dans Aperture sont bien repris. La **reconstruction** de la base n'est pas confirmée ⚠.
 
 ### Aperçus des versions retouchées (APL-5, APL-10)
 
@@ -225,7 +225,7 @@ macOS ne connaît que les apparences claire et sombre. Le mode gris sera donc un
 
 ## 12. Ordre de réalisation
 
-État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. Étape 5 : ouverture directe et dossier compagnon faits ; reste l'essai avec Aperture. Étape 6 commencée : notes, rejet, drapeau, mots-clés sans hiérarchie, annulation.
+État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. Étape 5 faite : ouverture directe et dossier compagnon. Étape 6 commencée : notes, rejet, drapeau, étiquettes, mots-clés sans hiérarchie, annulation.
 
 1. **Décodage** : ouvrir des PEF des deux boîtiers, ici et sur 12.7.
 2. **`aplib`** : lire une bibliothèque Aperture et comparer avec Aperture.
@@ -244,6 +244,6 @@ Les étapes 1 et 2 attendent les fichiers ; 3 et 4 peuvent commencer sans eux, a
 |---|---|
 | Format Aperture : cas non encore observés | Essayer d'autres bibliothèques, dont une grosse |
 | Aperçus Aperture absents ou périmés | Les régénérer dans Aperture avant de l'abandonner |
-| Aperture supprime ou refuse le compagnon | Essai sur copie ; à défaut, compagnon à côté de la bibliothèque |
+| La reconstruction par Aperture supprime le compagnon | Essai sur copie ; à défaut, compagnon à côté de la bibliothèque |
 | Rendu différent entre 12.7 et 27 | Version du décodeur enregistrée, comparaison précoce |
 | Mac Intel trop lent | Mesurer dès l'étape 4, rendu réduit pendant les réglages |

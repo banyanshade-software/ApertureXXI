@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Command(title: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), key: "a", modifiers: .command),
         ])
         add("Photo", Command.photo)
+        add("Étiquette", Command.label)
         add("Présentation", Command.view)
         return bar
     }

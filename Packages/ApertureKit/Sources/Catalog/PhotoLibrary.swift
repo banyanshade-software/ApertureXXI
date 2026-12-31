@@ -137,12 +137,13 @@ public final class PhotoLibrary: Sendable {
         }
     }
 
-    /// Saves the rating, flag and keywords of versions, all or nothing.
-    public func save(_ changes: [(versionId: String, rating: Int, isFlagged: Bool, keywords: [String])]) throws {
+    /// Saves the rating, flag, label and keywords of versions, all or nothing.
+    public func save(_ changes: [(versionId: String, rating: Int, isFlagged: Bool, colorLabel: Int?,
+                                keywords: [String])]) throws {
         try database.write { db in
             for change in changes {
-                try db.execute(sql: "UPDATE version SET rating = ?, isFlagged = ? WHERE id = ?",
-                               arguments: [change.rating, change.isFlagged, change.versionId])
+                try db.execute(sql: "UPDATE version SET rating = ?, isFlagged = ?, colorLabel = ? WHERE id = ?",
+                               arguments: [change.rating, change.isFlagged, change.colorLabel, change.versionId])
                 try db.execute(sql: "DELETE FROM versionKeyword WHERE versionId = ?", arguments: [change.versionId])
                 for keyword in Set(change.keywords) {
                     try db.execute(sql: "INSERT INTO versionKeyword (versionId, keyword) VALUES (?, ?)",
@@ -214,6 +215,11 @@ enum Schema {
                 t.column("versionId", .text).notNull().references("version", onDelete: .cascade)
                 t.column("keyword", .text).notNull().indexed()
                 t.primaryKey(["versionId", "keyword"])
+            }
+        }
+        migrator.registerMigration("v3") { db in
+            try db.alter(table: "version") { t in
+                t.add(column: "colorLabel", .integer).check { (1...7).contains($0) }
             }
         }
         return migrator

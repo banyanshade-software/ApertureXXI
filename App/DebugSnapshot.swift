@@ -10,9 +10,9 @@ enum DebugSnapshot {
         let folder = URL(fileURLWithPath: path)
         Task {
             func pause(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
-            @MainActor func press(_ key: String, code: UInt16 = 0) {
+            @MainActor func press(_ key: String, code: UInt16 = 0, command: Bool = false) {
                 guard let window = controller.window, let event = NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    with: .keyDown, location: .zero, modifierFlags: command ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
                     isARepeat: false, keyCode: code) else { return }
                 NSApp.sendEvent(event)
@@ -49,6 +49,7 @@ enum DebugSnapshot {
             // Rating with the unshifted keys of an AZERTY keyboard, flag, then reject and undo.
             press("\"", code: 20)
             press("/")
+            press("é", code: 19, command: true) // orange label
             controller.showMetadata()
             await pause(1)
             save(controller, folder, "7-rated")

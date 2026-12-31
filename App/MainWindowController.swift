@@ -233,6 +233,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         change("Drapeau") { $0.isFlagged = flag }
     }
 
+    @objc func setLabel(_ sender: NSMenuItem) { label(sender.tag) }
+    private func label(_ number: Int) { change("Étiquette") { $0.colorLabel = ColorLabel(rawValue: number) } }
+
     @objc func toggleRejected(_ sender: Any?) {
         showsRejected.toggle()
         if let node { list(node, selecting: browser.selectionStart ?? 0) }
@@ -240,16 +243,21 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
 
     /// Digits work without Shift on AZERTY keyboards too, by the position of the keys.
     private func handleRatingKey(_ event: NSEvent) -> Bool {
-        guard source != nil, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-              !(window?.firstResponder is NSText) else { return false }
-        let positions: [UInt16: Int] = [29: 0, 18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 25: 9]
+        guard source != nil, !(window?.firstResponder is NSText) else { return false }
+        let positions: [UInt16: Int] = [29: 0, 18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 25: 9]
         let typed = event.characters ?? ""
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command, let digit = Int(typed) ?? positions[event.keyCode], (0...7).contains(digit) {
+            label(digit)
+            return true
+        }
+        guard modifiers.isSubset(of: .shift) else { return false }
         switch typed {
         case "/": toggleFlag(nil)
         case "=": changeRating(by: 1)
         case "-": changeRating(by: -1)
         default:
-            let digit = Int(typed) ?? (event.modifierFlags.contains(.shift) ? nil : positions[event.keyCode])
+            let digit = Int(typed) ?? (modifiers.contains(.shift) ? nil : positions[event.keyCode])
             switch digit {
             case let digit? where (0...5).contains(digit): rate(digit)
             case 9: rate(-1)
@@ -297,7 +305,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         case #selector(addSearchFolder(_:)): source is ApertureSource
         case #selector(undoChange(_:)): activeUndoManager?.canUndo == true
         case #selector(redoChange(_:)): activeUndoManager?.canRedo == true
-        case #selector(setRating(_:)), #selector(changeRating(_:)), #selector(toggleFlag(_:)): !browser.selection.isEmpty
+        case #selector(setRating(_:)), #selector(changeRating(_:)), #selector(toggleFlag(_:)), #selector(setLabel(_:)): !browser.selection.isEmpty
         default: true
         }
     }

@@ -6,11 +6,14 @@ public struct VersionOverrides: Equatable, Sendable {
     public var rating: Int?
     public var isFlagged: Bool?
     public var keywords: [String]?
+    /// Aperture's numbers, 1 to 7. 0 removes the label set in Aperture.
+    public var colorLabel: Int?
 
-    public init(rating: Int? = nil, isFlagged: Bool? = nil, keywords: [String]? = nil) {
+    public init(rating: Int? = nil, isFlagged: Bool? = nil, keywords: [String]? = nil, colorLabel: Int? = nil) {
         self.rating = rating
         self.isFlagged = isFlagged
         self.keywords = keywords
+        self.colorLabel = colorLabel
     }
 
     var isEmpty: Bool { self == VersionOverrides() }
@@ -54,7 +57,8 @@ public final class CompanionStore: @unchecked Sendable { // `database` is protec
                     try JSONDecoder().decode([String].self, from: Data($0.utf8))
                 }
                 result[row["versionUuid"]] = VersionOverrides(
-                    rating: row["rating"], isFlagged: row["isFlagged"], keywords: keywords)
+                    rating: row["rating"], isFlagged: row["isFlagged"], keywords: keywords,
+                    colorLabel: row["colorLabel"])
             }
             return result
         }
@@ -72,9 +76,9 @@ public final class CompanionStore: @unchecked Sendable { // `database` is protec
                 }
                 let keywords = try change.keywords.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
                 try db.execute(sql: """
-                    INSERT OR REPLACE INTO versionOverride (versionUuid, rating, isFlagged, keywords, modifiedAt)
-                    VALUES (?, ?, ?, ?, ?)
-                    """, arguments: [uuid, change.rating, change.isFlagged, keywords, Date()])
+                    INSERT OR REPLACE INTO versionOverride (versionUuid, rating, isFlagged, keywords, colorLabel, modifiedAt)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, arguments: [uuid, change.rating, change.isFlagged, keywords, change.colorLabel, Date()])
             }
         }
     }
@@ -105,6 +109,11 @@ public final class CompanionStore: @unchecked Sendable { // `database` is protec
                 t.column("isFlagged", .boolean)
                 t.column("keywords", .text)
                 t.column("modifiedAt", .datetime).notNull()
+            }
+        }
+        migrator.registerMigration("v2") { db in
+            try db.alter(table: "versionOverride") { t in
+                t.add(column: "colorLabel", .integer).check { (0...7).contains($0) }
             }
         }
         if try queue.read(migrator.hasBeenSuperseded) { throw CompanionError.newerFormat }

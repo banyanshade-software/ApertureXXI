@@ -141,6 +141,7 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
         add("Appareil", photo.camera)
         add("Note", photo.rating < 0 ? "Rejetée" : photo.rating == 0 ? "Aucune" : String(repeating: "★", count: photo.rating))
         add("Drapeau", photo.isFlagged ? "Oui" : nil)
+        add("Étiquette", photo.colorLabel?.name)
         add("Retouches", photo.isAdjusted ? "Faites dans Aperture" : nil)
         metadata.attributedStringValue = text
     }

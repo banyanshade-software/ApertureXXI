@@ -52,7 +52,7 @@ final class ThumbnailItem: NSCollectionViewItem {
         }
     }
 
-    func updateBadges(_ photo: Photo) { badges.stringValue = photo.badges }
+    func updateBadges(_ photo: Photo) { badges.attributedStringValue = photo.badges }
 
     private func set(_ image: CGImage?) {
         CATransaction.begin()
@@ -77,13 +77,35 @@ final class ThumbnailItem: NSCollectionViewItem {
 }
 
 extension Photo {
-    var badges: String {
+    var badges: NSAttributedString {
         var parts: [String] = []
         if rating > 0 { parts.append(String(repeating: "★", count: rating)) }
         if rating < 0 { parts.append("✕") }
         if isFlagged { parts.append("⚑") }
         if isAdjusted { parts.append("◐") }
         if isReferenced { parts.append("↗") }
-        return parts.joined(separator: " ")
+        let center = NSMutableParagraphStyle()
+        center.alignment = .center
+        let text = NSMutableAttributedString(string: parts.joined(separator: " "), attributes: [.foregroundColor: NSColor.systemYellow])
+        if let colorLabel {
+            text.insert(NSAttributedString(string: "● ", attributes: [.foregroundColor: colorLabel.color]), at: 0)
+        }
+        text.addAttributes([.font: NSFont.systemFont(ofSize: 10), .paragraphStyle: center],
+                           range: NSRange(location: 0, length: text.length))
+        return text
+    }
+}
+
+extension ColorLabel {
+    var color: NSColor {
+        switch self {
+        case .red: .systemRed
+        case .orange: .systemOrange
+        case .yellow: .systemYellow
+        case .green: .systemGreen
+        case .blue: .systemBlue
+        case .purple: .systemPurple
+        case .gray: .systemGray
+        }
     }
 }

@@ -128,9 +128,9 @@ final class ApertureReaderTests {
         #expect(try digests() == before) // looking, or changing nothing, creates nothing
 
         let store = CompanionStore(library: library)
-        try store.save(["v1": .init(rating: 5, keywords: ["été", "mer"]), "v2": .init(isFlagged: false)])
+        try store.save(["v1": .init(rating: 5, keywords: ["été", "mer"]), "v2": .init(isFlagged: false, colorLabel: 0)])
         let saved = try CompanionStore(library: library).overrides()
-        #expect(saved == ["v1": .init(rating: 5, keywords: ["été", "mer"]), "v2": .init(isFlagged: false)])
+        #expect(saved == ["v1": .init(rating: 5, keywords: ["été", "mer"]), "v2": .init(isFlagged: false, colorLabel: 0)])
         try store.save(["v2": .init()])
         #expect(try store.overrides().keys.sorted() == ["v1"])
 

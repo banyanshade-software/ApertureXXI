@@ -24,6 +24,10 @@ struct Command {
             Command(title: "Diminuer la note", action: #selector(MainWindowController.changeRating(_:)), key: "-", tag: -1),
             Command(title: "Drapeau", action: #selector(MainWindowController.toggleFlag(_:)), key: "/"),
         ]
+    @MainActor static let label = [Command(title: "Sans étiquette", action: #selector(MainWindowController.setLabel(_:)), key: "0", modifiers: .command)]
+        + ColorLabel.allCases.map {
+            Command(title: $0.name, action: #selector(MainWindowController.setLabel(_:)), key: "\($0.rawValue)", modifiers: .command, tag: $0.rawValue)
+        }
     @MainActor static let view = [
         Command(title: "Parcourir les affichages", action: #selector(MainWindowController.cycleMode(_:)), key: "v"),
         Command(title: "Zoom à 100 %", action: #selector(MainWindowController.toggleZoom(_:)), key: "z"),

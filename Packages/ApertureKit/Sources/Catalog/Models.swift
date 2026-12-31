@@ -75,6 +75,8 @@ public struct Version: Codable, Sendable, Identifiable, FetchableRecord, Persist
     /// -1 is rejected, 0 unrated, 1...5 stars.
     public var rating: Int
     public var isFlagged = false
+    /// 1 to 7, numbered as in Aperture.
+    public var colorLabel: Int?
 
     public init(originalId: String, name: String, rating: Int = 0) {
         id = UUID().uuidString

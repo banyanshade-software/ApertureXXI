@@ -12,11 +12,28 @@ struct Photo: Identifiable, Hashable, Sendable {
     /// -1 is rejected, 0 unrated, 1...5 stars.
     var rating: Int
     var isFlagged = false
-    var colorLabel: Int?
+    var colorLabel: ColorLabel?
     var keywords: [String] = []
     var camera: String?
     var isAdjusted = false
     var isReferenced = false
+}
+
+/// Numbered as in Aperture. Green was checked there, the others follow the order of its menu.
+enum ColorLabel: Int, CaseIterable, Sendable {
+    case red = 1, orange, yellow, green, blue, purple, gray
+
+    var name: String {
+        switch self {
+        case .red: "Rouge"
+        case .orange: "Orange"
+        case .yellow: "Jaune"
+        case .green: "Vert"
+        case .blue: "Bleu"
+        case .purple: "Violet"
+        case .gray: "Gris"
+        }
+    }
 }
 
 struct SourceNode: Identifiable, Sendable {
@@ -50,7 +67,7 @@ protocol PhotoSource: Sendable {
     func photos(in node: SourceNode) throws -> [Photo]
     func display(_ photo: Photo) -> DisplayImage
     func thumbnail(_ photo: Photo) -> URL?
-    /// Saves the rating, flag and keywords of the photos, all or nothing.
+    /// Saves the rating, flag, label and keywords of the photos, all or nothing.
     func save(_ photos: [Photo]) throws
 }
 
@@ -67,7 +84,8 @@ struct CatalogSource: PhotoSource {
         try library.entries(inProject: node.kind == .all ? nil : node.id).map { entry in
             Photo(id: entry.version.id, name: entry.version.name,
                   fileName: library.location(of: entry.file).path, captureDate: entry.original.captureDate,
-                  rating: entry.version.rating, isFlagged: entry.version.isFlagged, keywords: entry.keywords,
+                  rating: entry.version.rating, isFlagged: entry.version.isFlagged,
+                  colorLabel: entry.version.colorLabel.flatMap(ColorLabel.init), keywords: entry.keywords,
                   camera: entry.original.cameraModel,
                   isReferenced: entry.file.storage == .referenced)
         }
@@ -81,7 +99,7 @@ struct CatalogSource: PhotoSource {
     func thumbnail(_ photo: Photo) -> URL? { display(photo).url }
 
     func save(_ photos: [Photo]) throws {
-        try library.save(photos.map { ($0.id, $0.rating, $0.isFlagged, $0.keywords) })
+        try library.save(photos.map { ($0.id, $0.rating, $0.isFlagged, $0.colorLabel?.rawValue, $0.keywords) })
     }
 }
 
@@ -139,7 +157,8 @@ struct ApertureSource: PhotoSource {
             let change = changes[version.uuid]
             return Photo(id: version.uuid, name: version.name, fileName: master.fileName,
                          captureDate: version.captureDate, rating: change?.rating ?? version.rating,
-                         isFlagged: change?.isFlagged ?? version.isFlagged, colorLabel: version.colorLabel,
+                         isFlagged: change?.isFlagged ?? version.isFlagged,
+                         colorLabel: (change?.colorLabel ?? version.colorLabel).flatMap(ColorLabel.init),
                          keywords: change?.keywords ?? version.keywords,
                          isAdjusted: version.isAdjusted, isReferenced: master.isReferenced)
         }
@@ -167,7 +186,8 @@ struct ApertureSource: PhotoSource {
             changes[photo.id] = VersionOverrides(
                 rating: photo.rating == version.rating ? nil : photo.rating,
                 isFlagged: photo.isFlagged == version.isFlagged ? nil : photo.isFlagged,
-                keywords: Set(photo.keywords) == Set(version.keywords) ? nil : photo.keywords)
+                keywords: Set(photo.keywords) == Set(version.keywords) ? nil : photo.keywords,
+                colorLabel: photo.colorLabel?.rawValue == version.colorLabel ? nil : photo.colorLabel?.rawValue ?? 0)
         }
         try companion.save(changes)
     }
