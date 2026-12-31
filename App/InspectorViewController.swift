@@ -3,6 +3,8 @@ import AppKit
 /// Left panel: library tree or metadata, as in Aperture. Adjustments will come as a third tab.
 final class InspectorViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     var onSelect: (SourceNode) -> Void = { _ in }
+    /// Keywords to add to, and to remove from, the selected photos.
+    var onKeywords: (_ adding: [String], _ removing: [String]) -> Void = { _, _ in }
 
     /// NSOutlineView needs objects with a stable identity.
     private final class Item {
@@ -20,6 +22,9 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
     private let outlineScroll = NSScrollView()
     private let metadata = NSTextField(wrappingLabelWithString: "")
     private let metadataPane = NSView()
+    private let keywordsTitle = NSTextField(labelWithString: "Mots-clés")
+    private let keywords = NSTokenField()
+    private var selection: [Photo] = []
 
     override func loadView() {
         view = NSView()
@@ -39,13 +44,23 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
         outlineScroll.hasVerticalScroller = true
 
         metadata.isSelectable = true
-        metadata.translatesAutoresizingMaskIntoConstraints = false
-        metadataPane.addSubview(metadata)
+        keywordsTitle.font = .systemFont(ofSize: 10)
+        keywordsTitle.textColor = .secondaryLabelColor
+        keywords.target = self
+        keywords.action = #selector(commitKeywords(_:))
+        keywords.cell?.sendsActionOnEndEditing = true
+        for subview in [keywordsTitle, keywords, metadata] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            metadataPane.addSubview(subview)
+            subview.leadingAnchor.constraint(equalTo: metadataPane.leadingAnchor, constant: 12).isActive = true
+            subview.trailingAnchor.constraint(equalTo: metadataPane.trailingAnchor, constant: -12).isActive = true
+        }
         metadataPane.isHidden = true
         NSLayoutConstraint.activate([
-            metadata.topAnchor.constraint(equalTo: metadataPane.topAnchor, constant: 8),
-            metadata.leadingAnchor.constraint(equalTo: metadataPane.leadingAnchor, constant: 12),
-            metadata.trailingAnchor.constraint(equalTo: metadataPane.trailingAnchor, constant: -12),
+            keywordsTitle.topAnchor.constraint(equalTo: metadataPane.topAnchor, constant: 8),
+            keywords.topAnchor.constraint(equalTo: keywordsTitle.bottomAnchor, constant: 4),
+            keywords.heightAnchor.constraint(equalToConstant: 72),
+            metadata.topAnchor.constraint(equalTo: keywords.bottomAnchor, constant: 16),
         ])
 
         tabs.translatesAutoresizingMaskIntoConstraints = false
@@ -67,6 +82,27 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
         }
     }
 
+    private var commonKeywords: [String] {
+        guard let first = selection.first else { return [] }
+        return first.keywords.filter { keyword in selection.allSatisfy { $0.keywords.contains(keyword) } }
+    }
+
+    @objc private func commitKeywords(_ sender: Any?) {
+        let old = commonKeywords
+        var new: [String] = []
+        for word in keywords.objectValue as? [String] ?? [] {
+            let word = word.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !word.isEmpty, !new.contains(word) { new.append(word) }
+        }
+        let added = new.filter { !old.contains($0) }, removed = old.filter { !new.contains($0) }
+        if !added.isEmpty || !removed.isEmpty { onKeywords(added, removed) }
+    }
+
+    func showTab(_ index: Int) {
+        tabs.selectedSegment = index
+        changeTab(nil)
+    }
+
     @objc private func changeTab(_ sender: Any?) {
         outlineScroll.isHidden = tabs.selectedSegment != 0
         metadataPane.isHidden = tabs.selectedSegment != 1
@@ -82,9 +118,13 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
         if outline.numberOfRows > 0 { outline.selectRowIndexes([row], byExtendingSelection: false) }
     }
 
-    func show(_ photo: Photo?) {
-        guard let photo else {
-            metadata.stringValue = "Aucune image sélectionnée."
+    func show(_ photos: [Photo]) {
+        selection = photos
+        keywords.isEnabled = !photos.isEmpty
+        keywords.placeholderString = photos.count > 1 ? "Mots-clés communs" : "Ajouter…"
+        keywords.objectValue = commonKeywords
+        guard photos.count < 2, let photo = photos.first else {
+            metadata.stringValue = photos.isEmpty ? "Aucune image sélectionnée." : "\(photos.count) images sélectionnées."
             return
         }
         let text = NSMutableAttributedString()
@@ -101,7 +141,6 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
         add("Appareil", photo.camera)
         add("Note", photo.rating < 0 ? "Rejetée" : photo.rating == 0 ? "Aucune" : String(repeating: "★", count: photo.rating))
         add("Drapeau", photo.isFlagged ? "Oui" : nil)
-        add("Mots-clés", photo.keywords.joined(separator: ", "))
         add("Retouches", photo.isAdjusted ? "Faites dans Aperture" : nil)
         metadata.attributedStringValue = text
     }

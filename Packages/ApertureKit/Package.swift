@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "Ingest", targets: ["Ingest"]),
         .library(name: "ApertureReader", targets: ["ApertureReader"]),
         .library(name: "Rendering", targets: ["Rendering"]),
+        .library(name: "Companion", targets: ["Companion"]),
         .executable(name: "aplib", targets: ["aplib"]),
     ],
     dependencies: [
@@ -19,8 +20,10 @@ let package = Package(
         .target(name: "Ingest", dependencies: ["Catalog"]),
         .target(name: "ApertureReader", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Rendering"),
+        .target(name: "Companion", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .executableTarget(name: "aplib", dependencies: ["ApertureReader"]),
         .testTarget(name: "ApertureKitTests",
-                    dependencies: ["Catalog", "Ingest", "ApertureReader", "Rendering", .product(name: "GRDB", package: "GRDB.swift")]),
+                    dependencies: ["Catalog", "Ingest", "ApertureReader", "Rendering", "Companion",
+                                   .product(name: "GRDB", package: "GRDB.swift")]),
     ]
 )

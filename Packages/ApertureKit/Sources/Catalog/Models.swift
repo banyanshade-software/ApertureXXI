@@ -74,6 +74,7 @@ public struct Version: Codable, Sendable, Identifiable, FetchableRecord, Persist
     public var name: String
     /// -1 is rejected, 0 unrated, 1...5 stars.
     public var rating: Int
+    public var isFlagged = false
 
     public init(originalId: String, name: String, rating: Int = 0) {
         id = UUID().uuidString
@@ -87,4 +88,5 @@ public struct CatalogEntry: Sendable {
     public let version: Version
     public let original: Original
     public let file: OriginalFile
+    public let keywords: [String]
 }

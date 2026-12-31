@@ -51,6 +51,7 @@ Paquets Swift séparés, testables sans interface :
 |---|---|
 | `Catalog` | Modèle de données, SQLite, recherche, albums intelligents, annulation |
 | `ApertureReader` | Lecture seule des `.aplibrary` ; ne contient aucune fonction d'écriture |
+| `Companion` | Nos changements sur une bibliothèque Aperture, dans son dossier `ApertureXXI` |
 | `Rendering` | Décodage, chaîne de réglages, aperçus, histogramme |
 | `Ingest` | Import, copie vérifiée, doublons |
 | `Export` | Export, préréglages, noms de fichiers |
@@ -113,13 +114,10 @@ Règles :
 ```
 Ma bibliothèque.aplibrary/
   Database/ Masters/ Previews/ …     jamais modifiés
-  ApertureXXI/                       même structure qu'une photothèque
+  ApertureXXI/catalog.sqlite         uniquement nos changements
 ```
 
-Le compagnon contient un catalogue complet, avec pour chaque élément repris son identifiant Aperture. Pour chaque champ modifiable, on distingue :
-
-- la valeur lue dans Aperture ;
-- la valeur ApertureXXI, présente seulement si l'utilisateur l'a changée.
+Module `Companion` ✔. Le dossier n'est créé qu'à la première modification : parcourir une bibliothèque n'y écrit rien. Il ne contient pas une copie du catalogue d'Aperture, relu à chaque ouverture, mais seulement les valeurs qui en diffèrent, rangées par identifiant de version Aperture : note, drapeau et mots-clés pour l'instant. Remettre la valeur d'Aperture supprime la nôtre. Journal SQLite classique plutôt que WAL : hors écriture, tout tient dans un seul fichier, que l'on peut copier sans risque.
 
 La valeur affichée est celle d'ApertureXXI si elle existe, sinon celle d'Aperture. À la réouverture, seules les valeurs Aperture sont relues : les conflits se règlent d'eux-mêmes (APL-12). Une image supprimée est seulement marquée masquée (APL-14).
 
@@ -227,7 +225,7 @@ macOS ne connaît que les apparences claire et sombre. Le mode gris sera donc un
 
 ## 12. Ordre de réalisation
 
-État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. L'étape 5 a commencé : les bibliothèques Aperture s'ouvrent en lecture seule, sans dossier compagnon.
+État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. Étape 5 : ouverture directe et dossier compagnon faits ; reste l'essai avec Aperture. Étape 6 commencée : notes, rejet, drapeau, mots-clés sans hiérarchie, annulation.
 
 1. **Décodage** : ouvrir des PEF des deux boîtiers, ici et sur 12.7.
 2. **`aplib`** : lire une bibliothèque Aperture et comparer avec Aperture.

@@ -42,7 +42,7 @@ final class ThumbnailItem: NSCollectionViewItem {
 
     func show(_ photo: Photo, from source: any PhotoSource, loader: ThumbnailLoader) {
         caption.stringValue = photo.name
-        badges.stringValue = photo.badges
+        updateBadges(photo)
         view.toolTip = photo.name
         set(loader.cached(photo.id))
         guard picture.layer?.contents == nil else { return }
@@ -51,6 +51,8 @@ final class ThumbnailItem: NSCollectionViewItem {
             if !Task.isCancelled { self?.set(image) }
         }
     }
+
+    func updateBadges(_ photo: Photo) { badges.stringValue = photo.badges }
 
     private func set(_ image: CGImage?) {
         CATransaction.begin()

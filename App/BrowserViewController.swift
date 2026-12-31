@@ -5,7 +5,7 @@ import Rendering
 final class BrowserViewController: NSViewController, NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout {
     enum Mode: Int { case grid, split, viewer }
 
-    var onSelect: (Photo?) -> Void = { _ in }
+    var onSelect: ([Photo]) -> Void = { _ in }
     private(set) var mode = Mode.split
     private(set) var stripAtLeft = UserDefaults.standard.bool(forKey: "stripAtLeft")
     var thumbnailSize: CGFloat = 170 { didSet { updateLayout() } }
@@ -139,7 +139,7 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
                         sizeForItemAt indexPath: IndexPath) -> NSSize {
         guard isStrip else { return NSSize(width: thumbnailSize, height: thumbnailSize * 0.8 + 30) }
         if stripAtLeft {
-            let width = max(60, scroll.contentSize.width - 14)
+            let width = max(60, min(scroll.contentSize.width, grid.bounds.width) - 14)
             return NSSize(width: width, height: width * 0.7 + 30)
         }
         let height = max(60, scroll.contentSize.height - 14)
@@ -156,12 +156,31 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
 
     // MARK: Content
 
-    func show(_ photos: [Photo], from source: any PhotoSource) {
+    var selection: [Photo] {
+        let indexes = grid.selectionIndexPaths.map(\.item).sorted().filter(photos.indices.contains)
+        return indexes.isEmpty ? current.map { [photos[$0]] } ?? [] : indexes.map { photos[$0] }
+    }
+
+    /// Position of the first selected photo, to select its neighbor once it is gone.
+    var selectionStart: Int? { grid.selectionIndexPaths.map(\.item).min() ?? current }
+
+    /// Shows new ratings, flags and keywords without reloading the pictures.
+    func update(_ changed: [Photo]) {
+        let byId = Dictionary(uniqueKeysWithValues: changed.map { ($0.id, $0) })
+        for index in photos.indices {
+            guard let photo = byId[photos[index].id] else { continue }
+            photos[index] = photo
+            (grid.item(at: index) as? ThumbnailItem)?.updateBadges(photo)
+        }
+        onSelect(selection)
+    }
+
+    func show(_ photos: [Photo], from source: any PhotoSource, selecting index: Int = 0) {
         self.source = source
         self.photos = photos
         recent.removeAll()
         grid.reloadData()
-        select(photos.isEmpty ? nil : 0)
+        select(photos.isEmpty ? nil : min(max(0, index), photos.count - 1))
     }
 
     func numberOfSections(in collectionView: NSCollectionView) -> Int { 1 }
@@ -207,7 +226,7 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
 
     private func makeCurrent(_ index: Int?) {
         current = index
-        onSelect(index.map { photos[$0] })
+        onSelect(selection)
         display()
     }
 

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import GRDB
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
@@ -134,6 +135,38 @@ final class ImportTests {
         #expect(try library.entries(inProject: project.id).map(\.version.name) == ["early", "late"])
         #expect(try library.entries().count == 2)
         #expect(try library.entries(inProject: empty.id).isEmpty)
+    }
+
+    @Test func savesRatingFlagAndKeywords() throws {
+        try image("a.jpg")
+        let project = try library.addProject(named: "P")
+        _ = Importer(library: library).run(try scan().candidates, into: project)
+        let id = try #require(try library.entries().first).version.id
+        try library.save([(id, -1, true, ["mer", "Été", "mer"])])
+        let entry = try #require(try library.entries().first)
+        #expect(entry.version.rating == -1 && entry.version.isFlagged)
+        #expect(Set(entry.keywords) == ["mer", "Été"])
+        #expect(throws: (any Error).self) { try self.library.save([(id, 9, false, [])]) }
+        #expect(try library.entries().first?.keywords.count == 2) // nothing half saved
+    }
+
+    @Test func upgradesOldLibraryAfterBackup() throws {
+        let url = root.appendingPathComponent("Old.aperturexxi")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let old = try DatabaseQueue(path: url.appendingPathComponent("catalog.sqlite").path)
+        try Schema.migrator.migrate(old, upTo: "v1")
+        try old.write { try $0.execute(sql: """
+            INSERT INTO project VALUES ('p', 'P', '2026-01-01');
+            INSERT INTO original (id, projectId, importedAt) VALUES ('o', 'p', '2026-01-01');
+            INSERT INTO originalFile (id, originalId, role, storage, path, size, sha256)
+              VALUES ('f', 'o', 'primary', 'managed', 'x', 1, 'h');
+            INSERT INTO version VALUES ('v', 'o', 'a', 3);
+            """) }
+        try old.close()
+        let entry = try #require(try PhotoLibrary.open(at: url).entries().first)
+        #expect(entry.version.rating == 3 && !entry.version.isFlagged)
+        #expect(try FileManager.default.contentsOfDirectory(
+            atPath: url.appendingPathComponent("Backups").path).count == 1)
     }
 
     @Test func undatedImages() throws {

@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import Testing
 @testable import ApertureReader
+import Companion
 
 /// Uses a made-up library with the tables and columns observed in Aperture 3.6.
 final class ApertureReaderTests {
@@ -118,6 +119,28 @@ final class ApertureReaderTests {
         let read = try ApertureLibrary(contentsOf: library)
         _ = read.masters.map { read.locate($0) }
         #expect(try digests() == before)
+    }
+
+    @Test func companionLeavesApertureDataAlone() throws {
+        let before = try digests()
+        #expect(try CompanionStore(library: library).overrides().isEmpty)
+        try CompanionStore(library: library).save(["v1": VersionOverrides()])
+        #expect(try digests() == before) // looking, or changing nothing, creates nothing
+
+        let store = CompanionStore(library: library)
+        try store.save(["v1": .init(rating: 5, keywords: ["été", "mer"]), "v2": .init(isFlagged: false)])
+        let saved = try CompanionStore(library: library).overrides()
+        #expect(saved == ["v1": .init(rating: 5, keywords: ["été", "mer"]), "v2": .init(isFlagged: false)])
+        try store.save(["v2": .init()])
+        #expect(try store.overrides().keys.sorted() == ["v1"])
+
+        #expect(try digests().filter { !$0.key.hasPrefix(CompanionStore.folderName) } == before)
+        #expect(try ApertureLibrary(contentsOf: library).versions.count == 3)
+    }
+
+    @Test func companionNeedsTheLibrary() throws {
+        let store = CompanionStore(library: root.appendingPathComponent("Unplugged.aplibrary"))
+        #expect(throws: CompanionError.libraryMissing) { try store.save(["v": .init(rating: 1)]) }
     }
 
     @Test func refusesOtherFormats() throws {

@@ -125,10 +125,29 @@ public final class PhotoLibrary: Sendable {
             let originals = Dictionary(uniqueKeysWithValues: try Original.fetchAll(db).map { ($0.id, $0) })
             let files = Dictionary(uniqueKeysWithValues: try OriginalFile
                 .filter(Column("role") == OriginalFile.Role.primary.rawValue).fetchAll(db).map { ($0.originalId, $0) })
+            var keywords: [String: [String]] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT versionId, keyword FROM versionKeyword ORDER BY keyword") {
+                keywords[row["versionId"], default: []].append(row["keyword"])
+            }
             return order.compactMap { id in
                 guard let version = versions[id], let original = originals[version.originalId],
                       let file = files[original.id] else { return nil }
-                return CatalogEntry(version: version, original: original, file: file)
+                return CatalogEntry(version: version, original: original, file: file, keywords: keywords[id] ?? [])
+            }
+        }
+    }
+
+    /// Saves the rating, flag and keywords of versions, all or nothing.
+    public func save(_ changes: [(versionId: String, rating: Int, isFlagged: Bool, keywords: [String])]) throws {
+        try database.write { db in
+            for change in changes {
+                try db.execute(sql: "UPDATE version SET rating = ?, isFlagged = ? WHERE id = ?",
+                               arguments: [change.rating, change.isFlagged, change.versionId])
+                try db.execute(sql: "DELETE FROM versionKeyword WHERE versionId = ?", arguments: [change.versionId])
+                for keyword in Set(change.keywords) {
+                    try db.execute(sql: "INSERT INTO versionKeyword (versionId, keyword) VALUES (?, ?)",
+                                   arguments: [change.versionId, keyword])
+                }
             }
         }
     }
@@ -186,6 +205,15 @@ enum Schema {
                 t.column("originalId", .text).notNull().indexed().references("original", onDelete: .cascade)
                 t.column("name", .text).notNull()
                 t.column("rating", .integer).notNull().defaults(to: 0).check { (-1...5).contains($0) }
+            }
+        }
+        migrator.registerMigration("v2") { db in
+            try db.alter(table: "version") { $0.add(column: "isFlagged", .boolean).notNull().defaults(to: false) }
+            // Flat for now. The keyword hierarchy (CLA-4) will come as its own table.
+            try db.create(table: "versionKeyword") { t in
+                t.column("versionId", .text).notNull().references("version", onDelete: .cascade)
+                t.column("keyword", .text).notNull().indexed()
+                t.primaryKey(["versionId", "keyword"])
             }
         }
         return migrator

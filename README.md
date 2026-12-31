@@ -17,7 +17,7 @@ This is a **complete rewrite, from scratch**. It contains no Aperture code: just
 
 ## Where we are today
 
-Early days! You can import folders and open Aperture 3.6 libraries read-only, then browse them in a grid and a zoomable viewer. Rating, organizing, editing and export are still to come. **Please don't trust it with your only copy of anything yet.**
+Early days! You can import folders or open Aperture 3.6 libraries, browse them in a grid and a zoomable viewer, and add ratings, flags and keywords. In an Aperture library, your changes go to a separate folder inside it. Albums, search, editing and export are still to come. **Please don't trust it with your only copy of anything yet.**
 
 ## Build it
 

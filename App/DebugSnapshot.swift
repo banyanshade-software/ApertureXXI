@@ -45,6 +45,19 @@ enum DebugSnapshot {
             await pause(2)
             save(controller, folder, "6-left-no-inspector")
             controller.toggleStripPosition(nil)
+            press("i")
+            // Rating with the unshifted keys of an AZERTY keyboard, flag, then reject and undo.
+            press("\"", code: 20)
+            press("/")
+            controller.showMetadata()
+            await pause(1)
+            save(controller, folder, "7-rated")
+            press("ç", code: 25)
+            await pause(1.5)
+            save(controller, folder, "8-rejected")
+            controller.undoChange(nil)
+            await pause(1.5)
+            save(controller, folder, "9-undone")
             NSApp.terminate(nil)
         }
     }

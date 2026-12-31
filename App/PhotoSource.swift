@@ -1,5 +1,6 @@
 import ApertureReader
 import Catalog
+import Companion
 import Foundation
 
 /// What the browser shows, wherever it comes from.
@@ -8,7 +9,8 @@ struct Photo: Identifiable, Hashable, Sendable {
     let name: String
     let fileName: String
     let captureDate: String?
-    let rating: Int
+    /// -1 is rejected, 0 unrated, 1...5 stars.
+    var rating: Int
     var isFlagged = false
     var colorLabel: Int?
     var keywords: [String] = []
@@ -48,6 +50,8 @@ protocol PhotoSource: Sendable {
     func photos(in node: SourceNode) throws -> [Photo]
     func display(_ photo: Photo) -> DisplayImage
     func thumbnail(_ photo: Photo) -> URL?
+    /// Saves the rating, flag and keywords of the photos, all or nothing.
+    func save(_ photos: [Photo]) throws
 }
 
 struct CatalogSource: PhotoSource {
@@ -63,7 +67,8 @@ struct CatalogSource: PhotoSource {
         try library.entries(inProject: node.kind == .all ? nil : node.id).map { entry in
             Photo(id: entry.version.id, name: entry.version.name,
                   fileName: library.location(of: entry.file).path, captureDate: entry.original.captureDate,
-                  rating: entry.version.rating, camera: entry.original.cameraModel,
+                  rating: entry.version.rating, isFlagged: entry.version.isFlagged, keywords: entry.keywords,
+                  camera: entry.original.cameraModel,
                   isReferenced: entry.file.storage == .referenced)
         }
     }
@@ -74,18 +79,24 @@ struct CatalogSource: PhotoSource {
     }
 
     func thumbnail(_ photo: Photo) -> URL? { display(photo).url }
+
+    func save(_ photos: [Photo]) throws {
+        try library.save(photos.map { ($0.id, $0.rating, $0.isFlagged, $0.keywords) })
+    }
 }
 
 struct ApertureSource: PhotoSource {
     let library: ApertureLibrary
     /// Where to look for referenced originals that moved.
     var searchFolders: [URL] = []
+    private let companion: CompanionStore
     private let masters: [String: ApertureMaster]
     private let versions: [String: ApertureVersion]
     var url: URL { library.url }
 
     init(library: ApertureLibrary) {
         self.library = library
+        companion = CompanionStore(library: library.url)
         masters = Dictionary(uniqueKeysWithValues: library.masters.map { ($0.uuid, $0) })
         versions = Dictionary(uniqueKeysWithValues: library.versions.map { ($0.uuid, $0) })
     }
@@ -121,12 +132,15 @@ struct ApertureSource: PhotoSource {
             collect(node)
             selected = library.versions.filter { projects.contains(masters[$0.masterUuid]?.projectUuid ?? "") }
         }
+        let changes = try companion.overrides()
         return selected.compactMap { version in
             guard !version.isInTrash, let master = masters[version.masterUuid], !master.isInTrash, !master.isVideo
             else { return nil }
+            let change = changes[version.uuid]
             return Photo(id: version.uuid, name: version.name, fileName: master.fileName,
-                         captureDate: version.captureDate, rating: version.rating, isFlagged: version.isFlagged,
-                         colorLabel: version.colorLabel, keywords: version.keywords,
+                         captureDate: version.captureDate, rating: change?.rating ?? version.rating,
+                         isFlagged: change?.isFlagged ?? version.isFlagged, colorLabel: version.colorLabel,
+                         keywords: change?.keywords ?? version.keywords,
                          isAdjusted: version.isAdjusted, isReferenced: master.isReferenced)
         }
     }
@@ -144,4 +158,17 @@ struct ApertureSource: PhotoSource {
     }
 
     func thumbnail(_ photo: Photo) -> URL? { versions[photo.id]?.thumbnail ?? display(photo).url }
+
+    /// Only what differs from Aperture is kept: other values will follow later changes made in Aperture.
+    func save(_ photos: [Photo]) throws {
+        var changes: [String: VersionOverrides] = [:]
+        for photo in photos {
+            guard let version = versions[photo.id] else { continue }
+            changes[photo.id] = VersionOverrides(
+                rating: photo.rating == version.rating ? nil : photo.rating,
+                isFlagged: photo.isFlagged == version.isFlagged ? nil : photo.isFlagged,
+                keywords: Set(photo.keywords) == Set(version.keywords) ? nil : photo.keywords)
+        }
+        try companion.save(changes)
+    }
 }

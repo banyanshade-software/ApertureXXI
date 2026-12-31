@@ -10,6 +10,14 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
     private var listTask: Task<Void, Never>?
     private var node: SourceNode?
     private var needsFocus = false
+    private var showsRejected = false
+    /// Separate from the undo of text fields, with exactly one step per change.
+    private let changes: UndoManager = {
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        return manager
+    }()
+    private var keyMonitor: Any?
 
     private let inspector = InspectorViewController()
     private let browser: BrowserViewController
@@ -56,7 +64,16 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         window.toolbar = toolbar
 
         inspector.onSelect = { [weak self] in self?.list($0) }
+        inspector.onKeywords = { [weak self] added, removed in
+            self?.change("Mots-clés") { photo in
+                photo.keywords = photo.keywords.filter { !removed.contains($0) && !added.contains($0) } + added
+            }
+        }
         browser.onSelect = { [weak self] in self?.inspector.show($0) }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.window, handleRatingKey(event) else { return event }
+            return nil
+        }
         importer.onStatus = { [weak self] in self?.window?.subtitle = $0 }
         importer.onFinish = { [weak self] in self?.reload(selecting: $0?.id) }
     }
@@ -100,6 +117,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         importer.cancel()
         self.source = source
         node = nil
+        changes.removeAllActions()
         needsFocus = true
         window?.title = source.url.deletingPathExtension().lastPathComponent
         reload(selecting: nil)
@@ -110,15 +128,18 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         do { inspector.show(try source.tree(), selecting: id ?? node?.id) } catch { NSAlert(error: error).runModal() }
     }
 
-    private func list(_ node: SourceNode) {
+    private func list(_ node: SourceNode, selecting index: Int = 0) {
         guard let source else { return }
+        let showsRejected = showsRejected
         self.node = node
         listTask?.cancel()
         listTask = Task {
             do {
-                let photos = try await Task.detached { try source.photos(in: node) }.value
+                let photos = try await Task.detached {
+                    try source.photos(in: node).filter { showsRejected || $0.rating >= 0 } // CLA-13
+                }.value
                 guard !Task.isCancelled else { return }
-                browser.show(photos, from: source)
+                browser.show(photos, from: source, selecting: index)
                 if needsFocus { browser.focus() } // arrows act on the pictures at once
                 needsFocus = false
                 if !importer.isRunning {
@@ -158,6 +179,88 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    // MARK: Ratings, flags and keywords
+
+    /// Changes the selected photos and saves them, with undo.
+    private func change(_ name: String, _ body: (inout Photo) -> Void) {
+        let old = browser.selection
+        let new = old.map { photo in
+            var photo = photo
+            body(&photo)
+            return photo
+        }
+        let pairs = zip(old, new).filter { $0 != $1 }
+        if !pairs.isEmpty { save(pairs.map(\.1), replacing: pairs.map(\.0), name: name) }
+    }
+
+    private func save(_ new: [Photo], replacing old: [Photo], name: String) {
+        guard let source else { return }
+        do { try source.save(new) } catch {
+            browser.update(old) // show what is really saved
+            NSAlert(error: error).runModal()
+            return
+        }
+        changes.beginUndoGrouping()
+        changes.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated { target.save(old, replacing: new, name: name) }
+        }
+        changes.setActionName(name)
+        changes.endUndoGrouping()
+        let changesRejection = zip(old, new).contains { ($0.rating < 0) != ($1.rating < 0) }
+        if changesRejection, !showsRejected, let node {
+            list(node, selecting: browser.selectionStart ?? 0) // photos leave or come back
+        } else {
+            browser.update(new)
+        }
+    }
+
+    private var activeUndoManager: UndoManager? {
+        window?.firstResponder is NSText ? window?.firstResponder?.undoManager : changes
+    }
+
+    @objc func undoChange(_ sender: Any?) { activeUndoManager?.undo() }
+    @objc func redoChange(_ sender: Any?) { activeUndoManager?.redo() }
+
+    @objc func setRating(_ sender: NSMenuItem) { rate(sender.tag) }
+    private func rate(_ rating: Int) { change("Note") { $0.rating = rating } }
+
+    @objc func changeRating(_ sender: NSMenuItem) { changeRating(by: sender.tag) }
+    private func changeRating(by step: Int) { change("Note") { $0.rating = min(5, max(-1, $0.rating + step)) } }
+
+    /// Flags all the selected photos, or removes the flag when they all have it.
+    @objc func toggleFlag(_ sender: Any?) {
+        let flag = !browser.selection.allSatisfy(\.isFlagged)
+        change("Drapeau") { $0.isFlagged = flag }
+    }
+
+    @objc func toggleRejected(_ sender: Any?) {
+        showsRejected.toggle()
+        if let node { list(node, selecting: browser.selectionStart ?? 0) }
+    }
+
+    /// Digits work without Shift on AZERTY keyboards too, by the position of the keys.
+    private func handleRatingKey(_ event: NSEvent) -> Bool {
+        guard source != nil, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              !(window?.firstResponder is NSText) else { return false }
+        let positions: [UInt16: Int] = [29: 0, 18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 25: 9]
+        let typed = event.characters ?? ""
+        switch typed {
+        case "/": toggleFlag(nil)
+        case "=": changeRating(by: 1)
+        case "-": changeRating(by: -1)
+        default:
+            let digit = Int(typed) ?? (event.modifierFlags.contains(.shift) ? nil : positions[event.keyCode])
+            switch digit {
+            case let digit? where (0...5).contains(digit): rate(digit)
+            case 9: rate(-1)
+            default: return false
+            }
+        }
+        return true
+    }
+
+    // MARK: Display
+
     @objc private func changeMode(_ sender: Any?) { setMode(.init(rawValue: modes.selectedSegment) ?? .split) }
     @objc func cycleMode(_ sender: Any?) { setMode(.init(rawValue: (browser.mode.rawValue + 1) % 3) ?? .grid) }
 
@@ -171,11 +274,20 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         modes.selectedSegment = browser.mode.rawValue
     }
 
+    #if DEBUG
+    func showMetadata() { inspector.showTab(1) }
+    #endif
+
     @objc func toggleInspector(_ sender: Any?) { inspectorItem.animator().isCollapsed.toggle() }
     @objc func toggleStripPosition(_ sender: Any?) { browser.toggleStripPosition() }
     @objc private func changeThumbnailSize(_ sender: NSSlider) { browser.thumbnailSize = CGFloat(sender.doubleValue) }
 
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { isEnabled(item.action) }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleRejected(_:)) { item.state = showsRejected ? .on : .off }
+        if item.action == #selector(undoChange(_:)) { item.title = activeUndoManager?.undoMenuItemTitle ?? item.title }
+        if item.action == #selector(redoChange(_:)) { item.title = activeUndoManager?.redoMenuItemTitle ?? item.title }
+        return isEnabled(item.action)
+    }
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool { isEnabled(item.action) }
 
     private func isEnabled(_ action: Selector?) -> Bool {
@@ -183,6 +295,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         case #selector(importFolder(_:)): source is CatalogSource && !importer.isRunning
         case #selector(cancelImport(_:)): importer.isRunning
         case #selector(addSearchFolder(_:)): source is ApertureSource
+        case #selector(undoChange(_:)): activeUndoManager?.canUndo == true
+        case #selector(redoChange(_:)): activeUndoManager?.canRedo == true
+        case #selector(setRating(_:)), #selector(changeRating(_:)), #selector(toggleFlag(_:)): !browser.selection.isEmpty
         default: true
         }
     }

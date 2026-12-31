@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for command in commands {
                 let item = NSMenuItem(title: command.title, action: command.action, keyEquivalent: command.key)
                 item.keyEquivalentModifierMask = command.modifiers
+                item.tag = command.tag
                 menu.addItem(item)
             }
             let item = NSMenuItem()
@@ -55,11 +56,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("ApertureXXI", [Command(title: "Quitter ApertureXXI", action: #selector(NSApplication.terminate(_:)), key: "q", modifiers: .command)])
         add("Fichier", Command.file)
         add("Édition", [
+            Command(title: "Annuler", action: #selector(MainWindowController.undoChange(_:)), key: "z", modifiers: .command),
+            Command(title: "Rétablir", action: #selector(MainWindowController.redoChange(_:)), key: "z", modifiers: [.command, .shift]),
             Command(title: "Couper", action: #selector(NSText.cut(_:)), key: "x", modifiers: .command),
             Command(title: "Copier", action: #selector(NSText.copy(_:)), key: "c", modifiers: .command),
             Command(title: "Coller", action: #selector(NSText.paste(_:)), key: "v", modifiers: .command),
             Command(title: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), key: "a", modifiers: .command),
         ])
+        add("Photo", Command.photo)
         add("Présentation", Command.view)
         return bar
     }
