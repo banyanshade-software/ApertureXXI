@@ -183,10 +183,9 @@ Tout est 📝 tant que la section n'a pas été passée en revue.
 | TRA-8 | Affichage et export HDR | Plus tard | ✅ |
 | TRA-9 | Fonctionner à partir de macOS 12.7, sur Mac Intel et Apple Silicon | V1 | ✅ |
 | TRA-10 | RAW pris en charge : ceux que macOS sait lire. À tester en priorité : Pentax K-5 et K200D, en PEF, y compris sur macOS 12.7 | V1 | ✅ |
-| TRA-11 | Distribution probable, sans doute en open source : dépendances et modèles d'IA à licence compatible | V1 | ✅ |
+| TRA-11 | Distribution en open source sous GPLv3 : dépendances et modèles d'IA à licence compatible | V1 | ✅ |
 | TRA-12 | Calculs de retouche et d'export en 32 bits flottants par canal | V1 | ✅ |
 
 ## Questions ouvertes
 
 - Nom définitif, à choisir avant toute publication (« Aperture » est associé à Apple)
-- Licence open source

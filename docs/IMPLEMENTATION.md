@@ -152,9 +152,10 @@ Mesuré sur Apple M1, macOS 27 ✔ : dégradé linéaire de 16 384 niveaux (14 b
 Les valeurs négatives et supérieures à 1 sont conservées. Le test à 20 filtres est volontairement sévère : Core Image fusionne souvent les filtres simples, sans passer par un résultat intermédiaire.
 
 - 32 bits pour l'export et pour l'image affichée au repos.
-- 16 bits seulement pendant le mouvement d'un curseur, et seulement si le Mac Intel l'exige.
+- Mac Intel de référence : précision identique, durées environ 3 fois plus longues, soit de l'ordre de 230 ms en 32 bits et 140 ms en 16 bits pour 16 Mpx.
+- Conséquence : même en 16 bits, la pleine définition est trop lente pour suivre un curseur (33 ms pour 30 images/s). **Réduire la définition** pendant le mouvement, puis affiner en 32 bits au relâchement. Le 16 bits ne sert qu'en complément, si cela ne suffit pas.
 - Export TIFF en 16 bits entiers par canal ; 8 bits pour JPEG, avec tramage (*dithering*) si des bandes apparaissent.
-- À vérifier ⚠ : précision de sortie de `CIRAWFilter` sur un vrai PEF ; mêmes mesures sur la carte graphique du Mac Intel.
+- À vérifier ⚠ : précision de sortie de `CIRAWFilter` sur un vrai PEF.
 
 ## 7. Fluidité
 
