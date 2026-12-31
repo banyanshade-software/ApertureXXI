@@ -206,6 +206,10 @@ Chaque action est une commande nommée dans un registre unique, utilisé par les
 
 L'annulation passe par les mêmes commandes (TRA-1).
 
+### Apparence (TRA-13)
+
+macOS ne connaît que les apparences claire et sombre. Le mode gris sera donc un thème à nous : apparence sombre du système pour les commandes, avec nos propres gris pour les fonds. Regrouper toutes les couleurs de l'app en un seul endroit, au lieu des valeurs actuellement écrites dans chaque vue. Les gris doivent être neutres, sans teinte, pour ne pas fausser la perception des couleurs des photos. Aujourd'hui, la fenêtre est toujours sombre.
+
 ## 10. Prévu pour la V2
 
 - **Mots-clés par IA (CLA-14 à 17)** : interface commune « image → liste de mots-clés avec score ». Deux implémentations prévues : classificateur de Vision et modèle Core ML ajouté par l'utilisateur. Stocker modèle, version et score.

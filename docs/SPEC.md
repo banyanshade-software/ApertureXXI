@@ -185,6 +185,7 @@ Tout est 📝 tant que la section n'a pas été passée en revue.
 | TRA-10 | RAW pris en charge : ceux que macOS sait lire. À tester en priorité : Pentax K-5 et K200D, en PEF, y compris sur macOS 12.7 | V1 | ✅ |
 | TRA-11 | Distribution en open source sous GPLv3 : dépendances et modèles d'IA à licence compatible | V1 | ✅ |
 | TRA-12 | Calculs de retouche et d'export en 32 bits flottants par canal | V1 | ✅ |
+| TRA-13 | Préférence d'apparence : clair, sombre, selon le réglage du système, ou « gris », qui rappelle Aperture | V1 | ✅ |
 
 ## Questions ouvertes
 
