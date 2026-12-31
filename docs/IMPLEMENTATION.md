@@ -31,7 +31,7 @@ Complète [SPEC.md](SPEC.md) ; les codes entre parenthèses y renvoient.
 Toujours maintenu : le SDK contient des API nouvelles dans macOS 26, 27.0 et 27.2, dont un décodeur RAW version 9 (macOS 27). ✔
 
 - Écrire nos filtres en **Metal**. L'ancien langage de noyaux Core Image (chaînes de texte) est déprécié depuis macOS 10.14. ✔
-- `CIRAWFilter.supportedCameraModels` contient les Pentax **K-5** et **K200D** sur macOS 27. ✔ Le décodage réel de PEF reste à tester, ici et sur 12.7. ⚠
+- `CIRAWFilter.supportedCameraModels` contient les Pentax **K-5** et **K200D** sur macOS 27. ✔ Des PEF de K-5 se décodent ici ✔ (décodeurs 6 et 7). Restent à tester : K200D, et décodage réel sur 12.7. ⚠
 - La récupération des hautes lumières de `CIRAWFilter` demande macOS 26 ✔ : la V1 ne doit pas en dépendre.
 
 ### Stabilité du rendu
@@ -83,11 +83,24 @@ Les réglages d'une version sont stockés en JSON avec un numéro de format. Les
 
 ### Lecture
 
-Structure attendue d'Aperture 3, de mémoire, **à confirmer sur une vraie bibliothèque** ⚠ :
+Structure observée sur une bibliothèque Aperture 3.6 (format 110.226) ✔ :
 
-- `Database/apdb/` : bases SQLite (`Library.apdb`, `Properties.apdb`…)
-- `Database/Versions/` : fichiers plist par original et par version, dont les réglages
-- `Masters/`, `Previews/`, `Thumbnails/`
+- `Database/DataModelVersion.plist` : version du format
+- `Database/apdb/` : bases SQLite. `Library.apdb` (structure, versions, réglages, piles, albums), `Properties.apdb` (EXIF, IPTC, lieux), `ImageProxies.apdb` (état des aperçus), `Faces.db`
+- `Database/Versions/` : copies plist des originaux et versions ; inutiles pour nous, les bases contiennent tout ce qu'on lit
+- `Masters/`, `Previews/`, `Thumbnails/` (1024 px et 360 px), `Masks/` (masques des pinceaux, TIFF)
+
+Points utiles :
+
+- Dates en secondes depuis 2001, en UTC, avec le fuseau à part.
+- Chaque original a une version 0 cachée, sans retouche.
+- Rejet = note -1. Étiquette de couleur : -1 si absente ; correspondance numéro/couleur à établir ⚠.
+- Référencés : nom du volume et chemin relatif à ce volume.
+- Aperture limite ses aperçus selon ses préférences (ici la moitié de la définition) et ne les met pas toujours à jour : `fullSizePreviewUpToDate` le dit.
+- Réglages et critères des albums intelligents : archives `NSKeyedArchiver`, lisibles.
+- Pas encore observés ⚠ : albums classiques et intelligents créés par l'utilisateur, paires RAW+JPEG, légendes IPTC, lieux, visages, bibliothèque de grande taille.
+
+L'outil `aplib <bibliothèque> [--search <dossier>]` affiche le contenu lu.
 
 Règles :
 
@@ -116,7 +129,7 @@ Essais à faire **sur une copie** ⚠ : Aperture ouvre-t-il la bibliothèque ave
 
 ### Aperçus des versions retouchées (APL-5, APL-10)
 
-Une version Aperture avec réglages est affichée avec l'aperçu d'Aperture et marquée « rendu Aperture ». Son export en V1 est limité à la définition de cet aperçu : le signaler. Retoucher crée une nouvelle version depuis l'original. Si l'aperçu manque, afficher l'original avec un avertissement.
+Une version Aperture avec réglages est affichée avec l'aperçu d'Aperture et marquée « rendu Aperture ». Son export en V1 est limité à la définition de cet aperçu : le signaler. Retoucher crée une nouvelle version depuis l'original. Si l'aperçu manque ou n'est plus à jour, utiliser la vignette de 1024 px en le signalant, puis à défaut l'original avec un avertissement. Conseiller de régénérer les aperçus dans Aperture tant qu'il fonctionne.
 
 ## 6. Chaîne de rendu
 
@@ -193,7 +206,7 @@ L'annulation passe par les mêmes commandes (TRA-1).
 
 - **Mots-clés par IA (CLA-14 à 17)** : interface commune « image → liste de mots-clés avec score ». Deux implémentations prévues : classificateur de Vision et modèle Core ML ajouté par l'utilisateur. Stocker modèle, version et score.
 - **Sélections intelligentes (RET-16)** : interface commune « image + indication → masque ». La sélection de sujets de Vision demande macOS 14 ✔ ; sur 12.7, modèle embarqué ou fonction absente.
-- **Corrections optiques (RET-14)** : `CIRAWFilter` propose une correction pour certains fichiers (`lensCorrectionSupported`) ✔. À tester sur les PEF ⚠, sinon base de profils d'objectifs comme Lensfun (licence à examiner).
+- **Corrections optiques (RET-14)** : `CIRAWFilter` propose une correction pour certains fichiers (`lensCorrectionSupported`), mais pas pour les PEF de K-5 essayés ✔. Il faudra donc sans doute une base de profils d'objectifs comme Lensfun (licence à examiner).
 - **Import depuis Photos (IMP-17)** : deux voies à comparer ⚠. PhotoKit, l'API officielle, demande l'autorisation de l'utilisateur, se limite à la photothèque système et ne donne pas accès à toutes les métadonnées (mots-clés notamment). La lecture directe du paquet `.photoslibrary` donnerait davantage, mais son format n'est pas documenté et change avec macOS. Prévoir le téléchargement des originaux restés dans iCloud.
 
 ## 11. Tests et distribution
@@ -221,7 +234,8 @@ Les étapes 1 et 2 attendent les fichiers ; 3 et 4 peuvent commencer sans eux, a
 
 | Risque | Réponse |
 |---|---|
-| Format Aperture différent de ce qu'on suppose | Étape 2 avant de figer le schéma |
+| Format Aperture : cas non encore observés | Essayer d'autres bibliothèques, dont une grosse |
+| Aperçus Aperture absents ou périmés | Les régénérer dans Aperture avant de l'abandonner |
 | Aperture supprime ou refuse le compagnon | Essai sur copie ; à défaut, compagnon à côté de la bibliothèque |
 | Rendu différent entre 12.7 et 27 | Version du décodeur enregistrée, comparaison précoce |
 | Mac Intel trop lent | Mesurer dès l'étape 4, rendu réduit pendant les réglages |

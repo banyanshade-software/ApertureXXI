@@ -53,7 +53,7 @@ Tout est 📝 tant que la section n'a pas été passée en revue.
 | APL-2 | Autre possibilité : importer tout ou partie de la bibliothèque dans une photothèque ApertureXXI | V1 | ✅ |
 | APL-3 | Reprendre dossiers, projets, albums, versions, piles, notes, drapeaux, étiquettes, mots-clés, légendes et IPTC | V1 | ✅ |
 | APL-4 | Reprendre les originaux gérés et référencés, avec reconnexion des fichiers introuvables | V1 | ✅ |
-| APL-5 | Une version retouchée dans Aperture s'affiche avec l'aperçu généré par Aperture, s'il existe | V1 | ✅ |
+| APL-5 | Une version retouchée dans Aperture s'affiche avec l'aperçu généré par Aperture s'il est à jour, sinon avec sa vignette (1024 px), en le signalant | V1 | ✅ |
 | APL-6 | Convertir les réglages ayant un équivalent ; conserver les autres et les signaler | À revoir après la V1 | 📝 |
 | APL-7 | Lire les albums intelligents d'Aperture ; signaler les critères non pris en charge | V1 | ✅ |
 | APL-8 | Rapport à l'ouverture ou à l'import : repris, non repris (dont vidéos et retouches), aperçus manquants | V1 | ✅ |

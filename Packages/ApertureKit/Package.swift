@@ -7,6 +7,8 @@ let package = Package(
     products: [
         .library(name: "Catalog", targets: ["Catalog"]),
         .library(name: "Ingest", targets: ["Ingest"]),
+        .library(name: "ApertureReader", targets: ["ApertureReader"]),
+        .executable(name: "aplib", targets: ["aplib"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.0"),
@@ -14,6 +16,9 @@ let package = Package(
     targets: [
         .target(name: "Catalog", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Ingest", dependencies: ["Catalog"]),
-        .testTarget(name: "ApertureKitTests", dependencies: ["Catalog", "Ingest"]),
+        .target(name: "ApertureReader", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+        .executableTarget(name: "aplib", dependencies: ["ApertureReader"]),
+        .testTarget(name: "ApertureKitTests",
+                    dependencies: ["Catalog", "Ingest", "ApertureReader", .product(name: "GRDB", package: "GRDB.swift")]),
     ]
 )
