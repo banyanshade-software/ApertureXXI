@@ -53,6 +53,8 @@ public struct ApertureVersion: Sendable {
     public let keywords: [String]
     /// IPTC fields by Aperture's own keys.
     public let iptc: [String: String]
+    public let camera: String?
+    public let lens: String?
     public let isInTrash: Bool
     let previewFile: URL?
     let thumbnailFile: URL?

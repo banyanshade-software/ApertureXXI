@@ -161,6 +161,16 @@ public final class PhotoLibrary: Sendable {
         file.storage == .managed ? url.appendingPathComponent(file.path) : URL(fileURLWithPath: file.path)
     }
 
+    /// Where the main file of a version should be.
+    public func mainFile(ofVersion id: String) throws -> URL? {
+        try database.read { db in
+            try OriginalFile.fetchOne(db, sql: """
+                SELECT originalFile.* FROM originalFile JOIN version ON version.originalId = originalFile.originalId
+                WHERE version.id = ? AND originalFile.role = ?
+                """, arguments: [id, OriginalFile.Role.primary.rawValue])
+        }.map(location)
+    }
+
     public func containsFile(size: Int64) throws -> Bool {
         try database.read { try !OriginalFile.filter(Column("size") == size).isEmpty($0) }
     }
@@ -221,6 +231,9 @@ enum Schema {
             try db.alter(table: "version") { t in
                 t.add(column: "colorLabel", .integer).check { (1...7).contains($0) }
             }
+        }
+        migrator.registerMigration("v4") { db in
+            try db.alter(table: "original") { $0.add(column: "lensModel", .text) }
         }
         return migrator
     }

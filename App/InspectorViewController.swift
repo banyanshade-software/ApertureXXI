@@ -1,4 +1,5 @@
 import AppKit
+import Browse
 
 /// Left panel: library tree or metadata, as in Aperture. Adjustments will come as a third tab.
 final class InspectorViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
@@ -136,9 +137,10 @@ final class InspectorViewController: NSViewController, NSOutlineViewDataSource, 
                 .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]))
         }
         add("Version", photo.name)
-        add("Fichier", (photo.fileName as NSString).lastPathComponent + (photo.isReferenced ? " (référencé)" : ""))
+        add("Fichier", photo.fileName + (photo.isReferenced ? " (référencé)" : ""))
         add("Prise de vue", photo.captureDate)
         add("Appareil", photo.camera)
+        add("Objectif", photo.lens)
         add("Note", photo.rating < 0 ? "Rejetée" : photo.rating == 0 ? "Aucune" : String(repeating: "★", count: photo.rating))
         add("Drapeau", photo.isFlagged ? "Oui" : nil)
         add("Étiquette", photo.colorLabel?.name)

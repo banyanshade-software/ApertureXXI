@@ -31,7 +31,9 @@ final class ImportTests {
         context.setFillColor(CGColor(srgbRed: gray, green: gray, blue: gray, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 40, height: 30))
         var properties: [CFString: Any] = [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "PENTAX K-5"]]
-        if let date { properties[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifDateTimeOriginal: date] }
+        var exif: [CFString: Any] = [kCGImagePropertyExifLensModel: "DA 70mm"]
+        if let date { exif[kCGImagePropertyExifDateTimeOriginal] = date }
+        properties[kCGImagePropertyExifDictionary] = exif
         let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
         CGImageDestinationAddImage(destination, context.makeImage()!, properties as CFDictionary)
         #expect(CGImageDestinationFinalize(destination))
@@ -50,6 +52,7 @@ final class ImportTests {
         let original = try #require(try library.originals(inProject: project.id).first)
         #expect(original.captureDate == "2010-05-01 12:00:00")
         #expect(original.cameraModel == "PENTAX K-5")
+        #expect(original.lensModel == "DA 70mm")
         #expect(original.pixelWidth == 40)
         let stored = try #require(try library.files(ofOriginal: original.id).first)
         #expect(stored.path == "Originals/2010/05/01/a.jpg")

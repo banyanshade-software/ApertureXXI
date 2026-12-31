@@ -5,6 +5,7 @@ public struct ImageMetadata: Sendable, Equatable {
     public var captureDate: String?
     public var cameraMake: String?
     public var cameraModel: String?
+    public var lensModel: String?
     public var pixelWidth: Int?
     public var pixelHeight: Int?
 
@@ -19,6 +20,9 @@ public struct ImageMetadata: Sendable, Equatable {
         captureDate = (exif?[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap(Self.normalize)
         cameraMake = (tiff?[kCGImagePropertyTIFFMake] as? String)?.trimmingCharacters(in: .whitespaces)
         cameraModel = (tiff?[kCGImagePropertyTIFFModel] as? String)?.trimmingCharacters(in: .whitespaces)
+        let aux = properties[kCGImagePropertyExifAuxDictionary] as? [CFString: Any]
+        lensModel = (exif?[kCGImagePropertyExifLensModel] as? String ?? aux?[kCGImagePropertyExifAuxLensModel] as? String)?
+            .trimmingCharacters(in: .whitespaces)
         pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int
         pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int
     }

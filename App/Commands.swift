@@ -1,4 +1,5 @@
 import AppKit
+import Browse
 
 /// Every action of the app, with Aperture's shortcut by default (TRA-4). Set from memory for now:
 /// to be checked against Aperture itself.
@@ -33,6 +34,8 @@ struct Command {
         Command(title: "Zoom à 100 %", action: #selector(MainWindowController.toggleZoom(_:)), key: "z"),
         Command(title: "Inspecteur", action: #selector(MainWindowController.toggleInspector(_:)), key: "i"),
         Command(title: "Vignettes à gauche ou en bas", action: #selector(MainWindowController.toggleStripPosition(_:)), key: "w", modifiers: .shift),
+        Command(title: "Rechercher et filtrer", action: #selector(MainWindowController.showFilter(_:)), key: "f", modifiers: .command),
+        Command(title: "Fermer la recherche", action: #selector(MainWindowController.hideFilter(_:)), key: "f", modifiers: [.command, .shift]),
         Command(title: "Afficher les images rejetées", action: #selector(MainWindowController.toggleRejected(_:)), key: ""),
         Command(title: "Plein écran", action: #selector(NSWindow.toggleFullScreen(_:)), key: "f"),
     ]

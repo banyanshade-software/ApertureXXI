@@ -100,7 +100,7 @@ final class ViewerView: MTKView {
         switch event.specialKey {
         case .leftArrow, .upArrow: onStep(-1)
         case .rightArrow, .downArrow: onStep(1)
-        default: super.keyDown(with: event)
+        default: if NSApp.mainMenu?.performKeyEquivalent(with: event) != true { super.keyDown(with: event) }
         }
     }
 

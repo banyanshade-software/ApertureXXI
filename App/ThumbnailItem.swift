@@ -1,4 +1,5 @@
 import AppKit
+import Browse
 import Rendering
 
 final class ThumbnailItem: NSCollectionViewItem {

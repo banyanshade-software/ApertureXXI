@@ -1,40 +1,8 @@
 import ApertureReader
+import Browse
 import Catalog
 import Companion
 import Foundation
-
-/// What the browser shows, wherever it comes from.
-struct Photo: Identifiable, Hashable, Sendable {
-    let id: String
-    let name: String
-    let fileName: String
-    let captureDate: String?
-    /// -1 is rejected, 0 unrated, 1...5 stars.
-    var rating: Int
-    var isFlagged = false
-    var colorLabel: ColorLabel?
-    var keywords: [String] = []
-    var camera: String?
-    var isAdjusted = false
-    var isReferenced = false
-}
-
-/// Numbered as in Aperture. Green was checked there, the others follow the order of its menu.
-enum ColorLabel: Int, CaseIterable, Sendable {
-    case red = 1, orange, yellow, green, blue, purple, gray
-
-    var name: String {
-        switch self {
-        case .red: "Rouge"
-        case .orange: "Orange"
-        case .yellow: "Jaune"
-        case .green: "Vert"
-        case .blue: "Bleu"
-        case .purple: "Violet"
-        case .gray: "Gris"
-        }
-    }
-}
 
 struct SourceNode: Identifiable, Sendable {
     enum Kind { case all, folder, project, album, smartAlbum }
@@ -82,18 +50,24 @@ struct CatalogSource: PhotoSource {
 
     func photos(in node: SourceNode) throws -> [Photo] {
         try library.entries(inProject: node.kind == .all ? nil : node.id).map { entry in
-            Photo(id: entry.version.id, name: entry.version.name,
-                  fileName: library.location(of: entry.file).path, captureDate: entry.original.captureDate,
-                  rating: entry.version.rating, isFlagged: entry.version.isFlagged,
-                  colorLabel: entry.version.colorLabel.flatMap(ColorLabel.init), keywords: entry.keywords,
-                  camera: entry.original.cameraModel,
-                  isReferenced: entry.file.storage == .referenced)
+            var photo = Photo(id: entry.version.id, name: entry.version.name,
+                              fileName: (entry.file.path as NSString).lastPathComponent,
+                              captureDate: entry.original.captureDate)
+            photo.rating = entry.version.rating
+            photo.isFlagged = entry.version.isFlagged
+            photo.colorLabel = entry.version.colorLabel.flatMap(ColorLabel.init)
+            photo.keywords = entry.keywords
+            photo.camera = entry.original.cameraModel
+            photo.lens = entry.original.lensModel
+            photo.isReferenced = entry.file.storage == .referenced
+            return photo
         }
     }
 
     func display(_ photo: Photo) -> DisplayImage {
-        FileManager.default.fileExists(atPath: photo.fileName)
-            ? .original(URL(fileURLWithPath: photo.fileName)) : .missingOriginal(preview: nil)
+        guard let url = try? library.mainFile(ofVersion: photo.id), FileManager.default.fileExists(atPath: url.path)
+        else { return .missingOriginal(preview: nil) }
+        return .original(url)
     }
 
     func thumbnail(_ photo: Photo) -> URL? { display(photo).url }
@@ -155,12 +129,18 @@ struct ApertureSource: PhotoSource {
             guard !version.isInTrash, let master = masters[version.masterUuid], !master.isInTrash, !master.isVideo
             else { return nil }
             let change = changes[version.uuid]
-            return Photo(id: version.uuid, name: version.name, fileName: master.fileName,
-                         captureDate: version.captureDate, rating: change?.rating ?? version.rating,
-                         isFlagged: change?.isFlagged ?? version.isFlagged,
-                         colorLabel: (change?.colorLabel ?? version.colorLabel).flatMap(ColorLabel.init),
-                         keywords: change?.keywords ?? version.keywords,
-                         isAdjusted: version.isAdjusted, isReferenced: master.isReferenced)
+            var photo = Photo(id: version.uuid, name: version.name, fileName: master.fileName,
+                              captureDate: version.captureDate)
+            photo.rating = change?.rating ?? version.rating
+            photo.isFlagged = change?.isFlagged ?? version.isFlagged
+            photo.colorLabel = (change?.colorLabel ?? version.colorLabel).flatMap(ColorLabel.init)
+            photo.keywords = change?.keywords ?? version.keywords
+            photo.texts = Array(version.iptc.values)
+            photo.camera = version.camera
+            photo.lens = version.lens
+            photo.isAdjusted = version.isAdjusted
+            photo.isReferenced = master.isReferenced
+            return photo
         }
     }
 

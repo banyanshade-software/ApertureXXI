@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Browse
 
 /// With AXXI_SNAPSHOT=<folder>, the app runs a short scenario, draws its window to PNG files and quits.
 /// It allows checking the interface without permission to record the screen.
@@ -59,6 +60,10 @@ enum DebugSnapshot {
             controller.undoChange(nil)
             await pause(1.5)
             save(controller, folder, "9-undone")
+            controller.showFilter(nil)
+            controller.debugFilter(text: "pentax 55mm", label: .green)
+            await pause(1)
+            save(controller, folder, "10-filtered")
             NSApp.terminate(nil)
         }
     }

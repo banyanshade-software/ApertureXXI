@@ -56,11 +56,13 @@ public struct ApertureLibrary: Sendable {
         }
 
         let previews = try open("ImageProxies.apdb").read(proxies)
-        let iptc = try open("Properties.apdb").read(Self.iptc)
+        let properties = try open("Properties.apdb")
+        let iptc = try properties.read { try Self.texts($0, table: "RKIptcProperty") }
+        let exif = try properties.read { try Self.texts($0, table: "RKExifStringProperty") }
         try open("Library.apdb").read { db in
             folders = try Self.folders(db)
             masters = try Self.masters(db)
-            versions = try Self.versions(db, proxies: previews, iptc: iptc)
+            versions = try Self.versions(db, proxies: previews, iptc: iptc, exif: exif)
             albums = try Self.albums(db)
             stacks = try Self.stacks(db)
         }
@@ -85,10 +87,10 @@ public struct ApertureLibrary: Sendable {
         return result
     }
 
-    private static func iptc(_ db: Database) throws -> [Int64: [String: String]] {
+    private static func texts(_ db: Database, table: String) throws -> [Int64: [String: String]] {
         var result: [Int64: [String: String]] = [:]
         for row in try Row.fetchAll(db, sql: """
-            SELECT p.versionId, p.propertyKey, s.stringProperty FROM RKIptcProperty p
+            SELECT p.versionId, p.propertyKey, s.stringProperty FROM \(table) p
             JOIN RKUniqueString s ON s.modelId = p.stringId WHERE s.stringProperty <> ''
             """) {
             result[row["versionId"], default: [:]][row["propertyKey"]] = row["stringProperty"]
@@ -120,7 +122,8 @@ public struct ApertureLibrary: Sendable {
     }
 
     private static func versions(_ db: Database, proxies: [String: (preview: URL?, thumbnail: URL?)],
-                                 iptc: [Int64: [String: String]]) throws -> [ApertureVersion] {
+                                 iptc: [Int64: [String: String]],
+                                 exif: [Int64: [String: String]]) throws -> [ApertureVersion] {
         func grouped<Key: Hashable & DatabaseValueConvertible>(_ sql: String, _ key: String, as type: Key.Type) throws -> [Key: [String]] {
             var result: [Key: [String]] = [:]
             for row in try Row.fetchAll(db, sql: sql) {
@@ -149,7 +152,9 @@ public struct ApertureLibrary: Sendable {
                 colorLabel: label < 0 ? nil : label,
                 captureDate: localDate(row["imageDate"], zone: row["imageTimeZoneName"]),
                 isAdjusted: row["hasEnabledAdjustments"] == 1, adjustments: adjustments[uuid] ?? [],
-                keywords: keywords[id] ?? [], iptc: iptc[id] ?? [:], isInTrash: row["isInTrash"] == 1,
+                keywords: keywords[id] ?? [], iptc: iptc[id] ?? [:],
+                camera: exif[id]?["Model"]?.trimmingCharacters(in: .whitespaces),
+                lens: exif[id]?["LensModel"]?.trimmingCharacters(in: .whitespaces), isInTrash: row["isInTrash"] == 1,
                 previewFile: proxies[uuid]?.preview, thumbnailFile: proxies[uuid]?.thumbnail)
         }
     }

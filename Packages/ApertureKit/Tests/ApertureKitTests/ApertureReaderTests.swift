@@ -61,8 +61,10 @@ final class ApertureReaderTests {
             """) }
         try DatabaseQueue(path: apdb.appendingPathComponent("Properties.apdb").path).write { try $0.execute(sql: """
             CREATE TABLE RKIptcProperty (modelId, versionId, propertyKey, stringId);
+            CREATE TABLE RKExifStringProperty (modelId, versionId, propertyKey, stringId);
             CREATE TABLE RKUniqueString (modelId, stringProperty);
-            INSERT INTO RKUniqueString VALUES (1,'Une légende'); INSERT INTO RKIptcProperty VALUES (1,11,'Caption',1);
+            INSERT INTO RKUniqueString VALUES (1,'Une légende'),(2,'PENTAX K-5   '),(3,'DA 70mm');
+            INSERT INTO RKExifStringProperty VALUES (1,11,'Model',2),(2,11,'LensModel',3); INSERT INTO RKIptcProperty VALUES (1,11,'Caption',1);
             """) }
         try DatabaseQueue(path: apdb.appendingPathComponent("ImageProxies.apdb").path).write { try $0.execute(sql: """
             CREATE TABLE RKImageProxyState (versionUuid, fullSizePreviewUpToDate, fullSizePreviewPath, thumbnailPath);
@@ -88,6 +90,7 @@ final class ApertureReaderTests {
         #expect(version.captureDate == "2026-05-23 22:21:33")
         #expect(version.rating == 2 && version.isFlagged && version.colorLabel == 4)
         #expect(version.keywords == ["church", "Été"])
+        #expect(version.camera == "PENTAX K-5" && version.lens == "DA 70mm")
         #expect(version.iptc == ["Caption": "Une légende"])
         #expect(version.adjustments == ["RKExposureOperation", "RKLevelsOperation"])
         #expect(read.albums.map(\.name).sorted() == ["5 étoiles", "Choix"])

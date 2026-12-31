@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let item = NSMenuItem(title: command.title, action: command.action, keyEquivalent: command.key)
                 item.keyEquivalentModifierMask = command.modifiers
                 item.tag = command.tag
+                if window.responds(to: command.action) { item.target = window }
                 menu.addItem(item)
             }
             let item = NSMenuItem()

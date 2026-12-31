@@ -1,4 +1,5 @@
 import AppKit
+import Browse
 import Rendering
 
 /// Thumbnails and viewer, together or alone.
@@ -14,6 +15,8 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
     private var photos: [Photo] = []
     private var current: Int?
     private var needsDividerPosition = false
+    /// Photo in the viewer, not to load it again when only the list around it changes.
+    private var displayedId: String?
 
     private let renderer: ImageRenderer
     private let thumbnails = ThumbnailLoader()
@@ -71,6 +74,11 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
             notice.leadingAnchor.constraint(equalTo: viewerPane.leadingAnchor, constant: 10),
             notice.bottomAnchor.constraint(equalTo: viewerPane.bottomAnchor, constant: -10),
         ])
+        grid.onArrow = { [weak self] offset in
+            guard let self, isStrip else { return false }
+            step(offset)
+            return true
+        }
         viewer.onStep = { [weak self] in self?.step($0) }
         viewer.onNeedsFullSize = { [weak self] in self?.loadFullSize() }
 
@@ -175,13 +183,22 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
         onSelect(selection)
     }
 
-    func show(_ photos: [Photo], from source: any PhotoSource, selecting index: Int = 0) {
+    /// Selects the photo `id` when it is there, otherwise the one at `index` or the nearest.
+    /// `reset` forgets the pictures in memory, for instance when files may have moved.
+    func show(_ photos: [Photo], from source: any PhotoSource, selecting id: String? = nil, or index: Int = 0,
+              reset: Bool = false) {
         self.source = source
         self.photos = photos
-        recent.removeAll()
+        if reset {
+            recent.removeAll()
+            displayedId = nil
+        }
         grid.reloadData()
-        select(photos.isEmpty ? nil : min(max(0, index), photos.count - 1))
+        let found = id.flatMap { id in photos.firstIndex { $0.id == id } }
+        select(photos.isEmpty ? nil : found ?? min(max(0, index), photos.count - 1))
     }
+
+    var shownIds: [String] { photos.map(\.id) }
 
     func numberOfSections(in collectionView: NSCollectionView) -> Int { 1 }
 
@@ -248,6 +265,9 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
     }
 
     private func display() {
+        let id = current.map { photos[$0].id }
+        if mode != .grid, id != nil, id == displayedId { return }
+        displayedId = mode == .grid ? nil : id
         displayTask?.cancel()
         fullSizeTask?.cancel()
         fullSizeTask = nil
@@ -300,7 +320,17 @@ final class BrowserViewController: NSViewController, NSCollectionViewDataSource,
 
 /// Lets single-letter shortcuts through: NSCollectionView would swallow them.
 private final class GridView: NSCollectionView {
+    /// In a strip, any arrow goes to the previous or next photo. Returns false to keep the usual behavior.
+    var onArrow: (Int) -> Bool = { _ in false }
+
     override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty {
+            switch event.specialKey {
+            case .leftArrow, .upArrow: if onArrow(-1) { return }
+            case .rightArrow, .downArrow: if onArrow(1) { return }
+            default: break
+            }
+        }
         if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
         super.keyDown(with: event)
     }

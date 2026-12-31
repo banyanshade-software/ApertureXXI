@@ -23,17 +23,19 @@ public struct Original: Codable, Sendable, Identifiable, FetchableRecord, Persis
     public var captureDate: String?
     public var cameraMake: String?
     public var cameraModel: String?
+    public var lensModel: String?
     public var pixelWidth: Int?
     public var pixelHeight: Int?
     public var importedAt: Date
 
     public init(projectId: String, captureDate: String?, cameraMake: String?, cameraModel: String?,
-                pixelWidth: Int?, pixelHeight: Int?) {
+                lensModel: String? = nil, pixelWidth: Int?, pixelHeight: Int?) {
         id = UUID().uuidString
         self.projectId = projectId
         self.captureDate = captureDate
         self.cameraMake = cameraMake
         self.cameraModel = cameraModel
+        self.lensModel = lensModel
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         importedAt = Date()

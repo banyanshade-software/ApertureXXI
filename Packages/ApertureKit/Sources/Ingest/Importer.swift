@@ -46,6 +46,7 @@ public struct Importer: Sendable {
         let metadata = candidate.metadata
         let original = Original(projectId: project.id, captureDate: metadata.captureDate,
                                 cameraMake: metadata.cameraMake, cameraModel: metadata.cameraModel,
+                                lensModel: metadata.lensModel,
                                 pixelWidth: metadata.pixelWidth, pixelHeight: metadata.pixelHeight)
         var created: [URL] = []
         do {

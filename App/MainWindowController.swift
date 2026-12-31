@@ -1,5 +1,6 @@
 import AppKit
 import ApertureReader
+import Browse
 import Catalog
 import Rendering
 
@@ -10,7 +11,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
     private var listTask: Task<Void, Never>?
     private var node: SourceNode?
     private var needsFocus = false
-    private var showsRejected = false
+    /// All the photos of the selected project or album, before filtering.
+    private var photos: [Photo] = []
+    private let filterBar = FilterBar()
     /// Separate from the undo of text fields, with exactly one step per change.
     private let changes: UndoManager = {
         let manager = UndoManager()
@@ -38,8 +41,19 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         inspectorItem.minimumThickness = 220
         inspectorItem.maximumThickness = 420
         inspectorItem.canCollapse = true
+        inspectorItem.holdingPriority = .defaultLow + 10 // keeps its width when the rest changes
         panes.addSplitViewItem(inspectorItem)
-        panes.addSplitViewItem(NSSplitViewItem(viewController: browser))
+        let content = NSViewController()
+        content.view = NSStackView(views: [filterBar, browser.view])
+        content.addChild(browser)
+        filterBar.isHidden = true
+        if let stack = content.view as? NSStackView {
+            stack.orientation = .vertical
+            stack.spacing = 0
+            stack.alignment = .leading
+            for view in [filterBar, browser.view] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        }
+        panes.addSplitViewItem(NSSplitViewItem(viewController: content))
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -74,6 +88,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
             guard let self, event.window === self.window, handleRatingKey(event) else { return event }
             return nil
         }
+        filterBar.onChange = { [weak self] in self?.applyFilter() }
         importer.onStatus = { [weak self] in self?.window?.subtitle = $0 }
         importer.onFinish = { [weak self] in self?.reload(selecting: $0?.id) }
     }
@@ -128,27 +143,41 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         do { inspector.show(try source.tree(), selecting: id ?? node?.id) } catch { NSAlert(error: error).runModal() }
     }
 
-    private func list(_ node: SourceNode, selecting index: Int = 0) {
+    private func list(_ node: SourceNode) {
         guard let source else { return }
-        let showsRejected = showsRejected
         self.node = node
         listTask?.cancel()
         listTask = Task {
             do {
-                let photos = try await Task.detached {
-                    try source.photos(in: node).filter { showsRejected || $0.rating >= 0 } // CLA-13
-                }.value
+                let photos = try await Task.detached { try source.photos(in: node) }.value
                 guard !Task.isCancelled else { return }
-                browser.show(photos, from: source, selecting: index)
+                self.photos = photos
+                filterBar.clear()
+                filterBar.offer(FilterChoices(photos))
+                browser.show(filterBar.filter.apply(to: photos), from: source, reset: true)
+                showCount()
                 if needsFocus { browser.focus() } // arrows act on the pictures at once
                 needsFocus = false
-                if !importer.isRunning {
-                    window?.subtitle = node.kind == .smartAlbum
-                        ? "Les albums intelligents d'Aperture ne sont pas encore pris en charge."
-                        : "\(node.title) : \(photos.count) image(s)"
-                }
             } catch { NSAlert(error: error).runModal() }
         }
+    }
+
+    /// Shows the photos matching the filter. Keeps the current one, or goes to the nearest.
+    private func applyFilter(selecting id: String? = nil) {
+        guard let source else { return }
+        let visible = filterBar.filter.apply(to: photos)
+        if visible.map(\.id) != browser.shownIds {
+            browser.show(visible, from: source, selecting: id ?? browser.selection.first?.id, or: browser.selectionStart ?? 0)
+        }
+        showCount()
+    }
+
+    private func showCount() {
+        guard let node, !importer.isRunning else { return }
+        let shown = browser.shownIds.count
+        window?.subtitle = node.kind == .smartAlbum
+            ? "Les albums intelligents d'Aperture ne sont pas encore pris en charge."
+            : "\(node.title) : " + (filterBar.filter.isActive ? "\(shown) sur \(photos.count) image(s)" : "\(shown) image(s)")
     }
 
     // MARK: Commands
@@ -206,12 +235,13 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         }
         changes.setActionName(name)
         changes.endUndoGrouping()
-        let changesRejection = zip(old, new).contains { ($0.rating < 0) != ($1.rating < 0) }
-        if changesRejection, !showsRejected, let node {
-            list(node, selecting: browser.selectionStart ?? 0) // photos leave or come back
-        } else {
-            browser.update(new)
-        }
+        let byId = Dictionary(uniqueKeysWithValues: new.map { ($0.id, $0) })
+        photos = photos.map { byId[$0.id] ?? $0 }
+        filterBar.offer(FilterChoices(photos))
+        browser.update(new)
+        // Photos that no longer match leave, and an undo brings them back.
+        let hidden = Set(new.map(\.id)).subtracting(browser.shownIds)
+        applyFilter(selecting: new.first { hidden.contains($0.id) }?.id)
     }
 
     private var activeUndoManager: UndoManager? {
@@ -237,8 +267,21 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
     private func label(_ number: Int) { change("Étiquette") { $0.colorLabel = ColorLabel(rawValue: number) } }
 
     @objc func toggleRejected(_ sender: Any?) {
-        showsRejected.toggle()
-        if let node { list(node, selecting: browser.selectionStart ?? 0) }
+        filterBar.filter.includesRejected.toggle()
+        applyFilter()
+    }
+
+    /// Shows the filter bar and goes to its search field. Hiding it clears the criteria.
+    @objc func showFilter(_ sender: Any?) {
+        filterBar.isHidden = false
+        window?.makeFirstResponder(filterBar.search)
+    }
+
+    @objc func hideFilter(_ sender: Any?) {
+        filterBar.isHidden = true
+        filterBar.clear()
+        applyFilter()
+        browser.focus()
     }
 
     /// Digits work without Shift on AZERTY keyboards too, by the position of the keys.
@@ -284,6 +327,13 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
 
     #if DEBUG
     func showMetadata() { inspector.showTab(1) }
+
+    func debugFilter(text: String, label: ColorLabel) {
+        filterBar.filter.text = text
+        filterBar.filter.label = .color(label)
+        filterBar.refresh()
+        applyFilter()
+    }
     #endif
 
     @objc func toggleInspector(_ sender: Any?) { inspectorItem.animator().isCollapsed.toggle() }
@@ -291,7 +341,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
     @objc private func changeThumbnailSize(_ sender: NSSlider) { browser.thumbnailSize = CGFloat(sender.doubleValue) }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(toggleRejected(_:)) { item.state = showsRejected ? .on : .off }
+        if item.action == #selector(toggleRejected(_:)) { item.state = filterBar.filter.includesRejected ? .on : .off }
         if item.action == #selector(undoChange(_:)) { item.title = activeUndoManager?.undoMenuItemTitle ?? item.title }
         if item.action == #selector(redoChange(_:)) { item.title = activeUndoManager?.redoMenuItemTitle ?? item.title }
         return isEnabled(item.action)
@@ -302,6 +352,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         switch action {
         case #selector(importFolder(_:)): source is CatalogSource && !importer.isRunning
         case #selector(cancelImport(_:)): importer.isRunning
+        case #selector(showFilter(_:)): source != nil
+        case #selector(hideFilter(_:)): !filterBar.isHidden
         case #selector(addSearchFolder(_:)): source is ApertureSource
         case #selector(undoChange(_:)): activeUndoManager?.canUndo == true
         case #selector(redoChange(_:)): activeUndoManager?.canRedo == true
@@ -313,7 +365,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
     // MARK: Toolbar
 
     private enum Tool: String, CaseIterable {
-        case inspector, importFolder, cancel, modes, strip, zoom, size
+        case inspector, importFolder, cancel, filter, modes, strip, zoom, size
         var id: NSToolbarItem.Identifier { .init(rawValue) }
     }
 
@@ -322,7 +374,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Tool.inspector.id, Tool.importFolder.id, Tool.cancel.id, .flexibleSpace, Tool.modes.id, Tool.strip.id, Tool.zoom.id, Tool.size.id]
+        [Tool.inspector.id, Tool.importFolder.id, Tool.cancel.id, .flexibleSpace, Tool.filter.id, Tool.modes.id, Tool.strip.id, Tool.zoom.id, Tool.size.id]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
@@ -341,6 +393,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuI
         case .inspector: button("Inspecteur (I)", "sidebar.left", #selector(toggleInspector(_:)))
         case .importFolder: button("Importer un dossier (⌘I)", "square.and.arrow.down", #selector(importFolder(_:)))
         case .cancel: button("Interrompre l'import", "xmark.circle", #selector(cancelImport(_:)))
+        case .filter: button("Rechercher et filtrer (⌘F)", "magnifyingglass", #selector(showFilter(_:)))
         case .strip: button("Vignettes à gauche ou en bas (⇧W)", "rectangle.leadinghalf.inset.filled", #selector(toggleStripPosition(_:)))
         case .zoom: button("Zoom à 100 % (Z)", "plus.magnifyingglass", #selector(toggleZoom(_:)))
         case .modes:

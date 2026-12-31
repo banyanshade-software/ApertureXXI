@@ -54,6 +54,7 @@ Paquets Swift séparés, testables sans interface :
 | `Companion` | Nos changements sur une bibliothèque Aperture, dans son dossier `ApertureXXI` |
 | `Rendering` | Décodage, chaîne de réglages, aperçus, histogramme |
 | `Ingest` | Import, copie vérifiée, doublons |
+| `Browse` | Photo affichée, filtres et recherche, communs à toutes les sources |
 | `Export` | Export, préréglages, noms de fichiers |
 | `App` | Interface, commandes et raccourcis |
 | `aplib` | Outil en ligne de commande pour inspecter une bibliothèque |
@@ -188,6 +189,8 @@ Objectifs de départ, à ajuster après mesure :
 
 Mesuré sur un PEF de K-5, Apple M1 ✔ : vignette en 25 ms grâce au JPEG inclus dans le fichier, rendu RAW en 0,2 s, que ce soit en définition réduite ou pleine. L'app garde quatre rendus en mémoire et prépare les images voisines.
 
+Recherche de texte dans 100 000 photos : 0,75 s en version de débogage ✔. Les filtres s'appliquent en mémoire, sur les photos du projet ou de l'album affiché.
+
 Vérifier l'interface sans enregistrer l'écran : en version de débogage, `AXXI_SNAPSHOT=<dossier> …/ApertureXXI <bibliothèque>` déroule un scénario et enregistre des images de la fenêtre.
 
 ## 8. Import et export
@@ -225,7 +228,7 @@ macOS ne connaît que les apparences claire et sombre. Le mode gris sera donc un
 
 ## 12. Ordre de réalisation
 
-État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. Étape 5 faite : ouverture directe et dossier compagnon. Étape 6 commencée : notes, rejet, drapeau, étiquettes, mots-clés sans hiérarchie, annulation.
+État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. Étape 5 faite : ouverture directe et dossier compagnon. Étape 6 commencée : notes, rejet, drapeau, étiquettes, mots-clés sans hiérarchie, annulation, recherche et filtres. Restent : albums, albums intelligents, piles, légendes modifiables.
 
 1. **Décodage** : ouvrir des PEF des deux boîtiers, ici et sur 12.7.
 2. **`aplib`** : lire une bibliothèque Aperture et comparer avec Aperture.
