@@ -127,6 +127,15 @@ final class ImportTests {
         #expect(try library.originals(inProject: project.id).isEmpty)
     }
 
+    @Test func listsEntriesByDate() throws {
+        try image("late.jpg", date: "2012:01:01 00:00:00", gray: 0.1); try image("early.jpg", gray: 0.9)
+        let project = try library.addProject(named: "P"), empty = try library.addProject(named: "Q")
+        _ = Importer(library: library).run(try scan().candidates, into: project)
+        #expect(try library.entries(inProject: project.id).map(\.version.name) == ["early", "late"])
+        #expect(try library.entries().count == 2)
+        #expect(try library.entries(inProject: empty.id).isEmpty)
+    }
+
     @Test func undatedImages() throws {
         try image("a.jpg", date: "0000:00:00 00:00:00")
         #expect(try scan().candidates.first?.metadata.captureDate == nil)

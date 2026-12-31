@@ -188,6 +188,10 @@ Objectifs de départ, à ajuster après mesure :
 - Pendant un réglage, rendre à la définition de l'écran, puis affiner au relâchement.
 - Jamais de lecture disque ni de requête longue sur le fil principal.
 
+Mesuré sur un PEF de K-5, Apple M1 ✔ : vignette en 25 ms grâce au JPEG inclus dans le fichier, rendu RAW en 0,2 s, que ce soit en définition réduite ou pleine. L'app garde quatre rendus en mémoire et prépare les images voisines.
+
+Vérifier l'interface sans enregistrer l'écran : en version de débogage, `AXXI_SNAPSHOT=<dossier> …/ApertureXXI <bibliothèque>` déroule un scénario et enregistre des images de la fenêtre.
+
 ## 8. Import et export
 
 - **Copie vérifiée** : écrire sous un nom temporaire, relire, comparer l'empreinte, puis renommer (IMP-9).
@@ -218,6 +222,8 @@ L'annulation passe par les mêmes commandes (TRA-1).
 - Vérifier la licence de chaque dépendance avant ajout (TRA-11).
 
 ## 12. Ordre de réalisation
+
+État : étapes 1 à 4 faites pour l'essentiel. Restent, pour l'étape 1, le K200D et l'essai sur 12.7 ; pour l'étape 3, le choix des images, du stockage et du projet dans l'interface d'import. L'étape 5 a commencé : les bibliothèques Aperture s'ouvrent en lecture seule, sans dossier compagnon.
 
 1. **Décodage** : ouvrir des PEF des deux boîtiers, ici et sur 12.7.
 2. **`aplib`** : lire une bibliothèque Aperture et comparer avec Aperture.

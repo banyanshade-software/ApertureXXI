@@ -112,6 +112,27 @@ public final class PhotoLibrary: Sendable {
         }
     }
 
+    /// Versions with their original and main file, by capture date. All projects when `id` is nil.
+    public func entries(inProject id: String? = nil) throws -> [CatalogEntry] {
+        try database.read { db in
+            let sql = """
+                SELECT version.id AS versionId FROM version JOIN original ON original.id = version.originalId
+                \(id == nil ? "" : "WHERE original.projectId = ?")
+                ORDER BY original.captureDate, version.name, version.id
+                """
+            let order = try String.fetchAll(db, sql: sql, arguments: id.map { [$0] } ?? [])
+            let versions = Dictionary(uniqueKeysWithValues: try Version.fetchAll(db).map { ($0.id, $0) })
+            let originals = Dictionary(uniqueKeysWithValues: try Original.fetchAll(db).map { ($0.id, $0) })
+            let files = Dictionary(uniqueKeysWithValues: try OriginalFile
+                .filter(Column("role") == OriginalFile.Role.primary.rawValue).fetchAll(db).map { ($0.originalId, $0) })
+            return order.compactMap { id in
+                guard let version = versions[id], let original = originals[version.originalId],
+                      let file = files[original.id] else { return nil }
+                return CatalogEntry(version: version, original: original, file: file)
+            }
+        }
+    }
+
     public func files(ofOriginal id: String) throws -> [OriginalFile] {
         try database.read { try OriginalFile.filter(Column("originalId") == id).order(Column("role").desc).fetchAll($0) }
     }

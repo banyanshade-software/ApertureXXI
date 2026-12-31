@@ -1,168 +1,236 @@
 import AppKit
+import ApertureReader
 import Catalog
-import Ingest
+import Rendering
 
-/// Temporary window listing the projects, until the grid and viewer exist.
 @MainActor
-final class MainWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation {
-    private var library: PhotoLibrary?
-    private var rows: [(project: Project, versionCount: Int)] = []
-    private var importTask: Task<Void, Never>?
+final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuItemValidation, NSToolbarItemValidation {
+    private var source: (any PhotoSource)?
+    private var openTask: Task<Void, Never>?
+    private var listTask: Task<Void, Never>?
+    private var node: SourceNode?
+    private var needsFocus = false
 
-    private let table = NSTableView()
-    private let status = NSTextField(labelWithString: "Créez ou ouvrez une photothèque depuis le menu Fichier.")
-    private let cancelButton = NSButton(title: "Annuler", target: nil, action: nil)
+    private let inspector = InspectorViewController()
+    private let browser: BrowserViewController
+    private let panes = NSSplitViewController()
+    private let inspectorItem: NSSplitViewItem
+    private let importer = ImportController()
+    private let modes = NSSegmentedControl(
+        images: ["square.grid.2x2", "rectangle.split.1x2", "photo"].map {
+            NSImage(systemSymbolName: $0, accessibilityDescription: nil) ?? NSImage()
+        }, trackingMode: .selectOne, target: nil, action: nil)
 
     init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),
+        do { browser = BrowserViewController(renderer: try ImageRenderer()) } catch {
+            NSAlert(error: error).runModal()
+            exit(1)
+        }
+        inspectorItem = NSSplitViewItem(viewController: inspector)
+        inspectorItem.minimumThickness = 220
+        inspectorItem.maximumThickness = 420
+        inspectorItem.canCollapse = true
+        panes.addSplitViewItem(inspectorItem)
+        panes.addSplitViewItem(NSSplitViewItem(viewController: browser))
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
+        window.contentViewController = panes
+        window.setContentSize(NSSize(width: 1280, height: 800))
+        window.minSize = NSSize(width: 760, height: 480)
+        window.appearance = NSAppearance(named: .darkAqua)
         window.title = "ApertureXXI"
+        window.subtitle = "Créez ou ouvrez une photothèque depuis le menu Fichier."
+        window.collectionBehavior = .fullScreenPrimary
         window.center()
         super.init(window: window)
-        buildContent()
+        window.setFrameAutosaveName("main")
+
+        modes.target = self
+        modes.action = #selector(changeMode(_:))
+        modes.selectedSegment = browser.mode.rawValue
+        let toolbar = NSToolbar(identifier: "main")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+
+        inspector.onSelect = { [weak self] in self?.list($0) }
+        browser.onSelect = { [weak self] in self?.inspector.show($0) }
+        importer.onStatus = { [weak self] in self?.window?.subtitle = $0 }
+        importer.onFinish = { [weak self] in self?.reload(selecting: $0?.id) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private func buildContent() {
-        for (id, title, width) in [("name", "Projet", 420.0), ("count", "Images", 80.0)] {
-            let column = NSTableColumn(identifier: .init(id))
-            column.title = title
-            column.width = width
-            table.addTableColumn(column)
+    // MARK: Opening
+
+    func open(_ url: URL) {
+        openTask?.cancel()
+        window?.subtitle = "Ouverture de « \(url.lastPathComponent) »…"
+        let folders = searchFolders(for: url)
+        openTask = Task {
+            do {
+                let isAperture = FileManager.default.fileExists(
+                    atPath: url.appendingPathComponent("Database/DataModelVersion.plist").path)
+                if isAperture, !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Aperture").isEmpty {
+                    throw OpenError.apertureRunning
+                }
+                let source = try await Task.detached { () -> any PhotoSource in
+                    guard isAperture else { return CatalogSource(library: try PhotoLibrary.open(at: url)) }
+                    var source = ApertureSource(library: try ApertureLibrary(contentsOf: url))
+                    source.searchFolders = folders
+                    return source
+                }.value
+                if !Task.isCancelled { show(source) }
+            } catch {
+                window?.subtitle = "Échec de l'ouverture."
+                NSAlert(error: error).runModal()
+            }
         }
-        table.dataSource = self
-        table.delegate = self
-        let scroll = NSScrollView()
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
+    }
 
-        cancelButton.target = self
-        cancelButton.action = #selector(cancelImport(_:))
-        cancelButton.isHidden = true
-        status.lineBreakMode = .byTruncatingMiddle
-        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    private enum OpenError: LocalizedError {
+        case apertureRunning
+        var errorDescription: String? { "Aperture est ouvert. Quittez-le avant d'ouvrir une de ses bibliothèques." }
+    }
 
-        let content = window!.contentView!
-        for view in [scroll, status, cancelButton] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(view)
+    func show(_ source: any PhotoSource) {
+        importer.cancel()
+        self.source = source
+        node = nil
+        needsFocus = true
+        window?.title = source.url.deletingPathExtension().lastPathComponent
+        reload(selecting: nil)
+    }
+
+    private func reload(selecting id: String?) {
+        guard let source else { return }
+        do { inspector.show(try source.tree(), selecting: id ?? node?.id) } catch { NSAlert(error: error).runModal() }
+    }
+
+    private func list(_ node: SourceNode) {
+        guard let source else { return }
+        self.node = node
+        listTask?.cancel()
+        listTask = Task {
+            do {
+                let photos = try await Task.detached { try source.photos(in: node) }.value
+                guard !Task.isCancelled else { return }
+                browser.show(photos, from: source)
+                if needsFocus { browser.focus() } // arrows act on the pictures at once
+                needsFocus = false
+                if !importer.isRunning {
+                    window?.subtitle = node.kind == .smartAlbum
+                        ? "Les albums intelligents d'Aperture ne sont pas encore pris en charge."
+                        : "\(node.title) : \(photos.count) image(s)"
+                }
+            } catch { NSAlert(error: error).runModal() }
         }
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: content.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -40),
-            status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
-            status.centerYAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
-            status.trailingAnchor.constraint(lessThanOrEqualTo: cancelButton.leadingAnchor, constant: -12),
-            cancelButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            cancelButton.centerYAnchor.constraint(equalTo: status.centerYAnchor),
-        ])
     }
 
-    func show(_ library: PhotoLibrary) {
-        importTask?.cancel()
-        self.library = library
-        window?.title = library.url.deletingPathExtension().lastPathComponent
-        reload()
-        status.stringValue = rows.isEmpty ? "Photothèque vide. Importez un dossier avec ⌘I." : "\(rows.count) projet(s)"
-    }
-
-    private func reload() {
-        do { rows = try library?.projects() ?? [] } catch { NSAlert(error: error).runModal() }
-        table.reloadData()
-    }
-
-    // MARK: Import
-
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(importFolder(_:)) || (library != nil && importTask == nil)
-    }
+    // MARK: Commands
 
     @objc func importFolder(_ sender: Any?) {
-        guard let library, importTask == nil else { return }
+        guard let library = (source as? CatalogSource)?.library, let folder = chooseFolder("Analyser") else { return }
+        importer.start(folder, into: library)
+    }
+
+    @objc func cancelImport(_ sender: Any?) { importer.cancel() }
+
+    @objc func addSearchFolder(_ sender: Any?) {
+        guard var aperture = source as? ApertureSource, let folder = chooseFolder("Rechercher ici") else { return }
+        aperture.searchFolders.append(folder)
+        UserDefaults.standard.set(aperture.searchFolders.map(\.path), forKey: "search:" + aperture.url.path)
+        show(aperture)
+    }
+
+    private func searchFolders(for url: URL) -> [URL] {
+        (UserDefaults.standard.stringArray(forKey: "search:" + url.path) ?? []).map { URL(fileURLWithPath: $0) }
+    }
+
+    private func chooseFolder(_ prompt: String) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Analyser"
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        panel.prompt = prompt
+        return panel.runModal() == .OK ? panel.url : nil
+    }
 
-        cancelButton.isHidden = false
-        status.stringValue = "Analyse de « \(folder.lastPathComponent) »…"
-        importTask = Task {
-            await runImport(of: folder, into: library)
-            importTask = nil
-            cancelButton.isHidden = true
+    @objc private func changeMode(_ sender: Any?) { setMode(.init(rawValue: modes.selectedSegment) ?? .split) }
+    @objc func cycleMode(_ sender: Any?) { setMode(.init(rawValue: (browser.mode.rawValue + 1) % 3) ?? .grid) }
+
+    private func setMode(_ mode: BrowserViewController.Mode) {
+        browser.setMode(mode)
+        modes.selectedSegment = mode.rawValue
+    }
+
+    @objc func toggleZoom(_ sender: Any?) {
+        browser.toggleZoom()
+        modes.selectedSegment = browser.mode.rawValue
+    }
+
+    @objc func toggleInspector(_ sender: Any?) { inspectorItem.animator().isCollapsed.toggle() }
+    @objc func toggleStripPosition(_ sender: Any?) { browser.toggleStripPosition() }
+    @objc private func changeThumbnailSize(_ sender: NSSlider) { browser.thumbnailSize = CGFloat(sender.doubleValue) }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { isEnabled(item.action) }
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool { isEnabled(item.action) }
+
+    private func isEnabled(_ action: Selector?) -> Bool {
+        switch action {
+        case #selector(importFolder(_:)): source is CatalogSource && !importer.isRunning
+        case #selector(cancelImport(_:)): importer.isRunning
+        case #selector(addSearchFolder(_:)): source is ApertureSource
+        default: true
         }
     }
 
-    @objc private func cancelImport(_ sender: Any?) { importTask?.cancel() }
+    // MARK: Toolbar
 
-    private func runImport(of folder: URL, into library: PhotoLibrary) async {
-        do {
-            let scan = try await inBackground { try ImportScanner(library: library).scan(folder) }
-            let selected = scan.candidates.filter { !$0.isDuplicate }
-            let duplicates = scan.candidates.count - selected.count
-            guard !selected.isEmpty else {
-                status.stringValue = "Rien à importer : \(duplicates) doublon(s), \(scan.failures.count) fichier(s) illisible(s)."
-                return
-            }
-            guard let name = askProjectName(folder.lastPathComponent, count: selected.count, duplicates: duplicates,
-                                            unreadable: scan.failures.count) else {
-                status.stringValue = "Import annulé."
-                return
-            }
-            let project = try library.addProject(named: name)
-            let result = try await inBackground { [weak self] in
-                Importer(library: library).run(selected, into: project) { done, total in
-                    Task { @MainActor in
-                        if self?.importTask != nil { self?.status.stringValue = "Import : \(done) sur \(total)" }
-                    }
-                }
-            }
-            if self.library === library { reload() }
-            status.stringValue = "\(result.importedCount) image(s) importée(s), \(result.failures.count) échec(s)"
-                + (result.wasCancelled ? ", import interrompu." : ".")
-        } catch is CancellationError {
-            status.stringValue = "Import annulé."
-        } catch {
-            status.stringValue = "L'import a échoué."
-            NSAlert(error: error).runModal()
+    private enum Tool: String, CaseIterable {
+        case inspector, importFolder, cancel, modes, strip, zoom, size
+        var id: NSToolbarItem.Identifier { .init(rawValue) }
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Tool.inspector.id, Tool.importFolder.id, Tool.cancel.id, .flexibleSpace, Tool.modes.id, Tool.strip.id, Tool.zoom.id, Tool.size.id]
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard let tool = Tool(rawValue: identifier.rawValue) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        func button(_ label: String, _ symbol: String, _ action: Selector) {
+            item.label = label
+            item.toolTip = label
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            item.isBordered = true
+            item.target = self
+            item.action = action
         }
-    }
-
-    /// Runs blocking work off the main thread, passing cancellation on.
-    private func inBackground<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        let task = Task.detached(priority: .userInitiated) { try work() }
-        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
-    }
-
-    private func askProjectName(_ suggestion: String, count: Int, duplicates: Int, unreadable: Int) -> String? {
-        let alert = NSAlert()
-        alert.messageText = "Importer \(count) image(s) dans un nouveau projet"
-        alert.informativeText = "\(duplicates) doublon(s) ignoré(s), \(unreadable) fichier(s) illisible(s). "
-            + "Les images seront copiées dans la photothèque."
-        let field = NSTextField(string: suggestion)
-        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Importer")
-        alert.addButton(withTitle: "Annuler")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? suggestion : name
-    }
-
-    // MARK: Table
-
-    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-
-    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let entry = rows[row]
-        return NSTextField(labelWithString: column?.identifier.rawValue == "count"
-            ? String(entry.versionCount) : entry.project.name)
+        switch tool {
+        case .inspector: button("Inspecteur (I)", "sidebar.left", #selector(toggleInspector(_:)))
+        case .importFolder: button("Importer un dossier (⌘I)", "square.and.arrow.down", #selector(importFolder(_:)))
+        case .cancel: button("Interrompre l'import", "xmark.circle", #selector(cancelImport(_:)))
+        case .strip: button("Vignettes à gauche ou en bas (⇧W)", "rectangle.leadinghalf.inset.filled", #selector(toggleStripPosition(_:)))
+        case .zoom: button("Zoom à 100 % (Z)", "plus.magnifyingglass", #selector(toggleZoom(_:)))
+        case .modes:
+            item.label = "Affichage"
+            item.toolTip = "Grille, image et vignettes, ou image seule (V)"
+            item.view = modes
+        case .size:
+            let slider = NSSlider(value: 170, minValue: 90, maxValue: 400, target: self, action: #selector(changeThumbnailSize(_:)))
+            slider.widthAnchor.constraint(equalToConstant: 110).isActive = true
+            item.label = "Taille des vignettes"
+            item.toolTip = "Taille des vignettes de la grille"
+            item.view = slider
+        }
+        return item
     }
 }

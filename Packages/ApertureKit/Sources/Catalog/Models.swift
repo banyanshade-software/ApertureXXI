@@ -82,3 +82,9 @@ public struct Version: Codable, Sendable, Identifiable, FetchableRecord, Persist
         self.rating = rating
     }
 }
+
+public struct CatalogEntry: Sendable {
+    public let version: Version
+    public let original: Original
+    public let file: OriginalFile
+}

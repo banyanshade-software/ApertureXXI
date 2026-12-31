@@ -17,7 +17,7 @@ This is a **complete rewrite, from scratch**. It contains no Aperture code: just
 
 ## Where we are today
 
-The very beginning! The catalog and folder import work, behind a bare-bones window. The grid, the viewer, editing and Aperture library support are still to come. **Please don't trust it with your only copy of anything yet.**
+Early days! You can import folders and open Aperture 3.6 libraries read-only, then browse them in a grid and a zoomable viewer. Rating, organizing, editing and export are still to come. **Please don't trust it with your only copy of anything yet.**
 
 ## Build it
 

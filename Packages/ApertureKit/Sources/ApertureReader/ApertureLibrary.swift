@@ -69,10 +69,9 @@ public struct ApertureLibrary: Sendable {
     // MARK: Reading
 
     private func proxies(_ db: Database) throws -> [String: (preview: URL?, thumbnail: URL?)] {
-        func existing(_ folder: String, _ path: String?) -> URL? {
+        func file(_ folder: String, _ path: String?) -> URL? {
             guard let path, !path.isEmpty else { return nil }
-            let file = url.appendingPathComponent(folder).appendingPathComponent(path)
-            return FileManager.default.fileExists(atPath: file.path) ? file : nil
+            return url.appendingPathComponent(folder).appendingPathComponent(path)
         }
         var result: [String: (preview: URL?, thumbnail: URL?)] = [:]
         for row in try Row.fetchAll(db, sql: """
@@ -80,8 +79,8 @@ public struct ApertureLibrary: Sendable {
             """) {
             let current = (row["fullSizePreviewUpToDate"] as Int?) == 1
             // An outdated preview would show an earlier state of the picture.
-            result[row["versionUuid"]] = (current ? existing("Previews", row["fullSizePreviewPath"]) : nil,
-                                          existing("Thumbnails", row["thumbnailPath"]))
+            result[row["versionUuid"]] = (current ? file("Previews", row["fullSizePreviewPath"]) : nil,
+                                          file("Thumbnails", row["thumbnailPath"]))
         }
         return result
     }
@@ -151,7 +150,7 @@ public struct ApertureLibrary: Sendable {
                 captureDate: localDate(row["imageDate"], zone: row["imageTimeZoneName"]),
                 isAdjusted: row["hasEnabledAdjustments"] == 1, adjustments: adjustments[uuid] ?? [],
                 keywords: keywords[id] ?? [], iptc: iptc[id] ?? [:], isInTrash: row["isInTrash"] == 1,
-                preview: proxies[uuid]?.preview, thumbnail: proxies[uuid]?.thumbnail)
+                previewFile: proxies[uuid]?.preview, thumbnailFile: proxies[uuid]?.thumbnail)
         }
     }
 
